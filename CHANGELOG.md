@@ -5,13 +5,27 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Composers:** the full-screen view shows the composers of the playing track, under its name, when the files name any. The sync now reads them and keeps them in the index. An index made before has none until it is synced again (`F5`).
+- **Covers in the Online tab:** lists of albums, tracks, playlists, artists or stations of a plugin (SpotOn, Spotty, TIDAL, radio directories…) show a small cover on each line, with the second line the plugin gives (an album's artist, a track's artist and album, a playlist's owner) above the title, and an album's year after its title. Covers are fetched through the server's image proxy at 100 px and kept in memory only, never on disk; menus keep one line per item. The second line costs one more request per page, sent only for pages with something playable.
+- **Next track in the full-screen view:** in the last 15 seconds of a track, the next one in the queue (number and title) appears after its name, behind an arrow, fading in from 10 % of the text colour to full, one step a second. On by default; Settings → UI → Views → *Next track in full screen* (`UI.NextTrackNotice`) turns it off.
+- **Library by Composer:** a fourth choice for the Library's left column (`F6`, after Album Artist): every composer with the albums that have at least one of their tracks, by artist then year.
 - **Play similar and Enqueue similar:** the right-click menu of an album cover, a track, or an album or track search result has *Play similar…*, which replaces the queue with 25, 50 or 100 random tracks like it and starts playing, and *Enqueue similar…*, which appends them. Genres decide first (all of the selection's, then half, then any), the year within that; the selection is left out (when appending, so are the tracks already queued), and an album gives at most two tracks and an artist four while there are others to choose from.
 - **Mosaic of played albums:** `F7` on the Played tab (or Settings → History → *Albums view*, `History.AlbumsView`) shows the albums of the last week and month as covers only, the most listened first, larger for two listens and larger again for three or more. With Sixel covers the two larger sizes are fetched at 600 px, cached under their own rules (`Cache.Covers.Medium`).
 
 ### Changed
 
+- **Several artists:** an album or track with more than one artist now shows all of them (*Bell Witch, Aerial Ruin*) instead of only the first: album lists and covers, the player, the full-screen view, queue, search and the Played tab. Searching for any of them in the synced library finds it. The Album Artist list of the Library lists a shared album under each of its artists, each name in the player and the album lists is a link of its own, and *Info* looks up every album artist (up to four). A saved library made before is offered a resync when the app starts.
 - **Key legends:** every legend (footer, tabs, settings, dialogs, full-screen view, connect screen and the `?` help) draws its keys in the accent colour and what they do dimmed.
 - **Footer key legend:** keys and descriptions are drawn in two shades, `F5` and `F6` are left out (both stay in the `?` help), and `?` comes last, with the label *help*.
+
+- **Full-screen view key:** `Ctrl+Enter` or `F12` opens the full-screen album view, instead of `Ctrl+F`, which now belongs to the filters. `F12` is for terminals that send `Ctrl+Enter` as a plain `Enter`.
+- **Format in the full-screen view:** a disc (`◉`) marks lossless files (FLAC, WAV, ALAC…) and a note (`♪`) lossy ones (MP3, AAC, OGG…), instead of a filled or hollow diamond.
+
+### Fixed
+
+- **Numeric keypad:** its `Enter` works like the main `Enter` everywhere, and its digits and `+` `-` `*` `/` `.` type and act like the main keys (volume, search fields). Terminals that speak the kitty keyboard protocol report the keypad keys apart, and the app ignored them.
+- **`Ctrl+F` in the Library and Genres tabs** opens the filter of the left column or of the active genre column again, as documented; it used to open the full-screen view instead.
+- **Played → Genres, plays of a genre:** the mouse wheel scrolls the list of plays as soon as the pointer is over it, and as far as the list goes; it used to stay stuck on the selected play, so nothing scrolled until a play was clicked, and then only while that play stayed in sight.
 
 ## [0.9.5] - 2026-11-24
 

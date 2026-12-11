@@ -85,6 +85,8 @@ while (true)
         app.Mouse.MouseEvent += (_, mouse) => PaintView.PointerAt(mouse.ScreenPosition);
         SixelCovers.ReleaseAll();
         SixelCovers.Driver = app.Driver;
+        // Before any window listens: the numeric keypad then works as the main keys (keypad Enter as Enter).
+        KeypadKeys.Translate(app.Keyboard);
         // A fresh screen: images left by the previous window are not repainted by cell writes that did not change.
         Console.Out.Write("[2J[H");
 

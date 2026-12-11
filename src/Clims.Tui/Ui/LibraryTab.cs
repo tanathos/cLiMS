@@ -53,12 +53,12 @@ public sealed class LibraryTab : View
 
     public DimensionHeader Header { get; }
 
-    /// <summary>The left list (its name is historical: it also lists genres and years).</summary>
+    /// <summary>The left list (its name is historical: it also lists composers, genres and years).</summary>
     public RowList Artists { get; }
 
     public AlbumsView Albums { get; }
 
-    /// <summary>Right click on an artist, genre or year of the left list: its albums, its name and the screen position.</summary>
+    /// <summary>Right click on an artist, composer, genre or year of the left list: its albums, its name and the screen position.</summary>
     public event Action<IReadOnlyList<CatalogAlbum>, string, System.Drawing.Point>? GroupContextRequested;
 
     public LibraryDimension Dimension => _dimension;
@@ -163,10 +163,10 @@ public sealed class LibraryTab : View
         Rebuild();
     }
 
-    /// <summary>Switches to the next dimension (Album Artist, Genre, Year).</summary>
+    /// <summary>Switches to the next dimension (Album Artist, Composer, Genre, Year).</summary>
     public void CycleDimension()
     {
-        _dimension = (LibraryDimension)(((int)_dimension + 1) % 3);
+        _dimension = (LibraryDimension)(((int)_dimension + 1) % Enum.GetValues<LibraryDimension>().Length);
         Rebuild();
     }
 
@@ -213,6 +213,7 @@ public sealed class LibraryTab : View
 
         var rows = _dimension switch
         {
+            LibraryDimension.Composer => ComposerRows(_catalog),
             LibraryDimension.Genre => GenreRows(_catalog),
             LibraryDimension.Year => YearRows(_catalog),
             _ => ArtistRows(_catalog),
@@ -261,6 +262,23 @@ public sealed class LibraryTab : View
         return rows;
     }
 
+    private static List<Row> ComposerRows(MusicCatalog c)
+    {
+        var counted = c.Composers.Select(x => (Composer: x, Count: c.AlbumCountOfComposer(x.Id))).Where(x => x.Count > 0).ToList();
+        if (counted.Count == 0)
+        {
+            return new List<Row>
+            {
+                new("Composers need track data.", Kind: RowKind.Header),
+                new(!c.TracksLoaded ? "(sync is still loading tracks)" : c.Composers.Count == 0 ? "(none found: a resync reads them)" : "(none found)", Kind: RowKind.More),
+            };
+        }
+
+        var rows = new List<Row> { new("All Composers", c.Albums.Count.ToString(), Data: new LibrarySelection(LibraryDimension.Composer, null, "All Composers")) };
+        rows.AddRange(counted.Select(x => new Row(x.Composer.Name, x.Count.ToString(), Data: new LibrarySelection(LibraryDimension.Composer, x.Composer.Id, x.Composer.Name))));
+        return rows;
+    }
+
     private static List<Row> GenreRows(MusicCatalog c)
     {
         var counted = c.Genres.Select(g => (Genre: g, Count: c.AlbumCountOfGenre(g.Name))).Where(x => x.Count > 0).ToList();
@@ -298,14 +316,15 @@ public sealed class LibraryTab : View
 
         var albums = AlbumsOf(c, selection);
 
-        // Only a single artist's list can leave the artist out; every other list mixes artists.
-        Albums.ShowArtist = !(selection.Dimension == LibraryDimension.AlbumArtist && selection.Key is not null);
+        // Only a single artist's list can leave the artist out, and only while none of its albums is shared with another.
+        Albums.ShowArtist = !(selection.Dimension == LibraryDimension.AlbumArtist && selection.Key is not null) || albums.Any(a => a.AllArtists is not null);
         Albums.SetAlbums(selection.Heading, albums, c);
     }
 
     private static IReadOnlyList<CatalogAlbum> AlbumsOf(MusicCatalog c, LibrarySelection selection) => (selection.Dimension, selection.Key) switch
     {
         (LibraryDimension.AlbumArtist, int artistId) => c.AlbumsOfArtist(artistId),
+        (LibraryDimension.Composer, int composerId) => c.AlbumsOfComposer(composerId),
         (LibraryDimension.Genre, string genre) => c.AlbumsOfGenre(genre),
         (LibraryDimension.Year, int year) => c.AlbumsOfYear(year),
         _ => c.Albums,
@@ -313,13 +332,14 @@ public sealed class LibraryTab : View
 
     private static string NameOf(LibraryDimension d) => d switch
     {
+        LibraryDimension.Composer => "Composer",
         LibraryDimension.Genre => "Genre",
         LibraryDimension.Year => "Year",
         _ => "Album Artist",
     };
 
     /// <summary>
-    /// One row above the list: [≡] tag selector (click or F6: Album Artist, Genre, Year), the tag name, and the sort
+    /// One row above the list: [≡] tag selector (click or F6: Album Artist, Composer, Genre, Year), the tag name, and the sort
     /// arrow (click: ascending ▾ / descending ▴).
     /// </summary>
     public sealed class DimensionHeader : PaintView

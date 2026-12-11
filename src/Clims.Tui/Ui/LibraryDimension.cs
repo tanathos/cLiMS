@@ -9,6 +9,7 @@ namespace Clims.Tui.Ui;
 public enum LibraryDimension
 {
     AlbumArtist,
+    Composer,
     Genre,
     Year,
 }

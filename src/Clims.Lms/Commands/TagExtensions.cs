@@ -9,14 +9,14 @@ public static class TagExtensions
         (TrackTags.Year, 'y'), (TrackTags.Url, 'u'), (TrackTags.ArtworkTrackId, 'J'), (TrackTags.CoverId, 'c'),
         (TrackTags.AlbumId, 'e'), (TrackTags.ArtistId, 's'), (TrackTags.GenreId, 'p'), (TrackTags.Genre, 'g'),
         (TrackTags.Disc, 'i'), (TrackTags.DiscCount, 'q'), (TrackTags.Bitrate, 'r'), (TrackTags.SampleRate, 'T'),
-        (TrackTags.SampleSize, 'I'), (TrackTags.Lossless, 'Q'), (TrackTags.Compilation, 'C'), (TrackTags.ArtworkUrl, 'K'), (TrackTags.Remote, 'x'),
+        (TrackTags.SampleSize, 'I'), (TrackTags.Lossless, 'Q'), (TrackTags.Compilation, 'C'), (TrackTags.ArtworkUrl, 'K'), (TrackTags.Remote, 'x'), (TrackTags.RoleIds, 'S'),
     };
 
-    private static readonly (AlbumTags Flag, char Letter)[] AlbumLetters =
+    private static readonly (AlbumTags Flag, string Letters)[] AlbumLetters =
     {
-        (AlbumTags.Album, 'l'), (AlbumTags.Year, 'y'), (AlbumTags.ArtworkTrackId, 'j'), (AlbumTags.Disc, 'i'),
-        (AlbumTags.DiscCount, 'q'), (AlbumTags.Compilation, 'w'), (AlbumTags.ReleaseType, 'W'),
-        (AlbumTags.Artist, 'a'), (AlbumTags.ArtistId, 'S'), (AlbumTags.TextKey, 's'),
+        (AlbumTags.Album, "l"), (AlbumTags.Year, "y"), (AlbumTags.ArtworkTrackId, "j"), (AlbumTags.Disc, "i"),
+        (AlbumTags.DiscCount, "q"), (AlbumTags.Compilation, "w"), (AlbumTags.ReleaseType, "W"),
+        (AlbumTags.Artist, "a"), (AlbumTags.ArtistId, "S"), (AlbumTags.TextKey, "s"), (AlbumTags.ArtistIds, "SS"),
     };
 
     /// <summary>Returns <c>tags:</c> followed by the letters of the set flags, for example <c>tags:aldu</c>.</summary>
@@ -25,5 +25,5 @@ public static class TagExtensions
 
     /// <summary>Returns <c>tags:</c> followed by the letters of the set flags.</summary>
     public static string ToTagArgument(this AlbumTags tags) =>
-        "tags:" + new string(AlbumLetters.Where(t => tags.HasFlag(t.Flag)).Select(t => t.Letter).ToArray());
+        "tags:" + string.Concat(AlbumLetters.Where(t => tags.HasFlag(t.Flag)).Select(t => t.Letters));
 }

@@ -35,6 +35,12 @@ public sealed class FakeOnlineApi : IOnlineApi
                 new OnlineItem("3.2", "Three", "audio", true, true),
             ],
             ("spotty", "2", null) => [new OnlineItem("2.0", "Satellites by Mew", "playlist", true, true)],
+            ("spotty", "2.0", null) =>
+            [
+                new OnlineItem("2.0.0", "Rebuild - Mew", "audio", true, false, "/imageproxy/https%3A%2F%2Fcdn%2Fa/image.png", "Rebuild", "Mew • Satellites"),
+                new OnlineItem("2.0.1", "Untitled", "audio", true, false),
+                new OnlineItem("2.0.2", "Frengers", "playlist", true, true, "https://cdn/f.jpg", null, "Mew", 2003),
+            ],
             ("spotty", "0", "mew") => [new OnlineItem("0.0", "Artists", "link", false, true)],
             ("search", null, "jazz") => [new OnlineItem("9", "Jazz FM", "audio", true, false)],
             _ => Array.Empty<OnlineItem>(),

@@ -146,6 +146,7 @@ public sealed class MainWindow : Window
         _info.Feed = new SpectrumFeed(player, _waves) { Live = _live, BeatPulse = beatPulse };
         _info.ShowVisualizer = settings?.Current.Ui.Visualizer.FullScreen ?? false;
         _info.GrayscaleOnPause = settings?.Current.Ui.Covers.FullScreenGrayOnPause ?? false;
+        _info.ShowNextTrack = settings?.Current.Ui.NextTrackNotice ?? true;
         SyncVisualizer();
         _info.VisualizerClicked += () =>
         {
@@ -260,7 +261,7 @@ public sealed class MainWindow : Window
         _random.Albums.VisibleAlbumsChanged += _refresher.SetVisible;
         foreach (var albums in new[] { _library.Albums, _recent.Albums, _random.Albums })
         {
-            albums.ArtistClicked += album => ShowInLibrary(album, scrollToAlbum: false);
+            albums.ArtistClicked += (album, artist) => ShowInLibrary(album, scrollToAlbum: false, artist);
             albums.GenreClicked += genre =>
             {
                 _tabs.Selected = 1;
@@ -277,7 +278,10 @@ public sealed class MainWindow : Window
             };
         }
 
-        _footer.ArtistClicked += album => ShowInLibrary(album, scrollToAlbum: false);
+        _footer.ArtistClicked += (album, artist) => ShowInLibrary(album, scrollToAlbum: false, artist);
+        _footer.ArtistsOf = now => _catalog.Current is not { } library ? []
+            : library.ArtistsOf(now.Track) is { Count: > 0 } ofTrack ? ofTrack
+            : library.ArtistsOf(now.Album);
         _footer.AlbumClicked += album => ShowInLibrary(album, scrollToAlbum: true);
         _search.ArtistChosen += artist =>
         {
@@ -408,11 +412,17 @@ public sealed class MainWindow : Window
         _app.RequestStop();
     }
 
-    private void ShowInLibrary(CatalogAlbum album, bool scrollToAlbum)
+    private void ShowInLibrary(CatalogAlbum album, bool scrollToAlbum, int? artist = null)
     {
-        if (album.ArtistId is not { } artistId)
+        if ((artist ?? album.ArtistId) is not { } artistId)
         {
             Notice("This album has no album artist to open.");
+            return;
+        }
+
+        if (artist is not null && _catalog.Current is { } index && index.AlbumCountOf(artistId) == 0)
+        {
+            Notice($"{index.ArtistName(artistId) ?? "This artist"} has no album of its own: it only appears on tracks.");
             return;
         }
 
@@ -505,6 +515,16 @@ public sealed class MainWindow : Window
         {
             SixelCovers.Release(_search.List);
             CoverArt.Source.Want(_search.List, Array.Empty<CoverKey>());
+        }
+
+        if (index == 5)
+        {
+            _online.List.ResetCovers();
+        }
+        else
+        {
+            SixelCovers.Release(_online.List);
+            CoverArt.Source.Want(_online.List, Array.Empty<CoverKey>());
         }
 
         SetNeedsDraw();
@@ -677,9 +697,12 @@ public sealed class MainWindow : Window
 
     private void OnPrompt(SyncPrompt prompt)
     {
-        var text = prompt.Reason == SyncPromptReason.FirstBuild
-            ? $"Library not synced yet ({prompt.Detail}). Sync now?"
-            : $"Server library changed ({prompt.Detail}). Resync now?";
+        var text = prompt.Reason switch
+        {
+            SyncPromptReason.FirstBuild => $"Library not synced yet ({prompt.Detail}). Sync now?",
+            SyncPromptReason.IndexOutdated => $"The saved library lacks details this version reads ({prompt.Detail}). Resync now?",
+            _ => $"Server library changed ({prompt.Detail}). Resync now?",
+        };
         _messages.ShowPrompt(text, new PromptChoice('Y', "Sync now", StartSync), new PromptChoice('L', "Later", _catalog.DeferSync));
     }
 
@@ -774,6 +797,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         _footer.SetNeedsDraw();
     }
 
@@ -789,6 +813,7 @@ public sealed class MainWindow : Window
             _random.Albums.SetNeedsDraw();
             _played.SetNeedsDraw();
             _search.List.SetNeedsDraw();
+            _online.List.SetNeedsDraw();
         }
 
         RedrawCoversAfterResize(now);
@@ -803,6 +828,7 @@ public sealed class MainWindow : Window
             _random.Albums.SetNeedsDraw();
             _played.SetNeedsDraw();
             _search.List.SetNeedsDraw();
+            _online.List.SetNeedsDraw();
             }
         }
 
@@ -845,6 +871,12 @@ public sealed class MainWindow : Window
 
     private void OnGlobalKey(object? sender, Key key)
     {
+        // Already used up, such as a keypad key that was sent again as its main key.
+        if (key.Handled)
+        {
+            return;
+        }
+
         // The colour picker dialog is modal and takes its own keys.
         if (_settings?.PickerOpen == true)
         {
@@ -874,8 +906,9 @@ public sealed class MainWindow : Window
             return;
         }
 
-        // Ctrl+F opens the full-screen album view (as a click on the cover in the footer does).
-        if (key == Key.F.WithCtrl && !_infoVisible && !_menuVisible)
+        // Ctrl+Enter or F12 opens the full-screen album view (as a click on the cover in the footer does). Not Ctrl+F: that opens the filter
+        // of the Library and Genres tabs. F12 is for terminals that send Ctrl+Enter as a plain Enter.
+        if ((key == Key.Enter.WithCtrl || key == Key.F12) && !_infoVisible && !_menuVisible)
         {
             OpenInfo();
             key.Handled = true;
@@ -1363,7 +1396,7 @@ public sealed class MainWindow : Window
         ReleaseSixels();
         _shield.Visible = true;
         _infoDialog.Visible = true;
-        _infoDialog.Show(album);
+        _infoDialog.Show(album, _catalog.Current?.ArtistsOf(album).Select(a => a.Name).ToList());
         _infoDialog.SetFocus();
         SetNeedsDraw();
     }
@@ -1389,6 +1422,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         FocusPage();
         SetNeedsDraw();
     }
@@ -1449,6 +1483,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         SetNeedsDraw();
     }
 
@@ -1471,16 +1506,25 @@ public sealed class MainWindow : Window
         SixelCovers.Release(_recent.Albums);
         SixelCovers.Release(_random.Albums);
         SixelCovers.Release(_played);
+        SixelCovers.Release(_online.List);
         SixelCovers.Release(_footer);
         _library.Albums.ResetCovers();
         _recent.Albums.ResetCovers();
         _random.Albums.ResetCovers();
         _played.ResetCovers();
         _search.List.ResetCovers();
+        _online.List.ResetCovers();
         _footer.ResetCovers();
     }
 
-    private void PushQueue() => _info.SetQueue(_player.Queue.Select(e => e.Track.Duration).ToList(), _player.QueueIndex);
+    private void PushQueue()
+    {
+        var queue = _player.Queue;
+        var index = _player.QueueIndex;
+        var next = index >= 0 && index + 1 < queue.Count ? queue[index + 1].Track : null;
+        var name = next is null ? null : next.Number > 0 ? $"{next.Number}. {next.Title}" : next.Title;
+        _info.SetQueue(queue.Select(e => e.Track.Duration).ToList(), index, name);
+    }
 
     private void PushLyrics()
     {
@@ -1509,6 +1553,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         SetNeedsDraw();
     }
 
@@ -1543,10 +1588,12 @@ public sealed class MainWindow : Window
         SixelCovers.Release(_recent.Albums);
         SixelCovers.Release(_random.Albums);
         SixelCovers.Release(_played);
+        SixelCovers.Release(_online.List);
         CoverArt.Source.Want(_random.Albums, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_played, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_library.Albums, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_search.List, Array.Empty<CoverKey>());
+        CoverArt.Source.Want(_online.List, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_recent.Albums, Array.Empty<CoverKey>());
         _refresher.SetVisible(Array.Empty<CatalogAlbum>());
     }
@@ -1561,6 +1608,7 @@ public sealed class MainWindow : Window
         _recent.Albums.SetNeedsDraw();
         _random.Albums.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
     }
 
     /// <summary>Opens or closes the settings page (F10 or the gear in the header).</summary>
@@ -1615,6 +1663,7 @@ public sealed class MainWindow : Window
 
         _info.ShowVisualizer = settings.Ui.Visualizer.FullScreen;
         _info.GrayscaleOnPause = settings.Ui.Covers.FullScreenGrayOnPause;
+        _info.ShowNextTrack = settings.Ui.NextTrackNotice;
         SyncVisualizer();
         _footer.ShowVersion = settings.Ui.ShowVersion;
         _library.Albums.LayoutChanged();

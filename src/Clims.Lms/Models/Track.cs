@@ -26,6 +26,8 @@ namespace Clims.Lms;
 /// <param name="IsCompilation">True when the track belongs to a compilation.</param>
 /// <param name="IsRemote">True for a stream that is not a file of the library (radio, Spotify, TIDAL…).</param>
 /// <param name="RemoteTitle">For a radio stream, the name of the station.</param>
+/// <param name="ComposerIds">Contributor ids of the composers, comma separated.</param>
+/// <param name="ArtistIds">Ids of every track artist, comma separated, when requested with <see cref="TrackTags.RoleIds"/>.</param>
 public sealed record Track(
     int Id,
     string Title,
@@ -48,7 +50,9 @@ public sealed record Track(
     bool? IsLossless,
     bool? IsCompilation,
     bool IsRemote = false,
-    string? RemoteTitle = null)
+    string? RemoteTitle = null,
+    string? ComposerIds = null,
+    string? ArtistIds = null)
 {
     internal static Track From(JsonElement e) =>
         new(
@@ -73,7 +77,10 @@ public sealed record Track(
             e.TryGet("lossless", out _) ? e.GetBool("lossless") : null,
             e.TryGet("compilation", out _) ? e.GetBool("compilation") : null,
             LooksRemote(e),
-            e.GetStringOrNull("remote_title"));
+            e.GetStringOrNull("remote_title"),
+            e.GetStringOrNull("composer_ids"),
+            // Sent for tracks whose artists are not the album artist; "artist_id" names only the first of them.
+            e.GetStringOrNull("trackartist_ids"));
 
     /// <summary>Streams are flagged <c>remote</c> (when asked for) and have negative ids.</summary>
     private static bool LooksRemote(JsonElement e) => e.GetBool("remote") || e.GetInt("id") < 0;

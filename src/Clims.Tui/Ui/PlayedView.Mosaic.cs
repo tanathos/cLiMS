@@ -108,7 +108,7 @@ public sealed partial class PlayedView
             DrawCover(x, y, tile.Cols, tile.Rows, key, CoverPlace.Library);
             var style = new Terminal.Gui.Drawing.Attribute(Theme.Fg, Theme.BgAlt);
             PutInTile(x, y + 1, tile, listen.Album, style);
-            PutInTile(x, y + 2, tile, listen.Artist, style);
+            PutInTile(x, y + 2, tile, ArtistsOf(album, listen.Artist), style);
             if (selected)
             {
                 var edge = new Terminal.Gui.Drawing.Attribute(frame, Theme.BgAlt);
@@ -150,7 +150,7 @@ public sealed partial class PlayedView
         if (index >= 0 && index < Count)
         {
             var listen = Albums[index];
-            Put(1, y, Clip($"{listen.Album} · {listen.Artist} · {Listens(listen)} · {Ago(listen.LastListen, _now)}", Math.Max(1, W - 3)), Theme.Dim);
+            Put(1, y, Clip($"{listen.Album} · {ArtistsOf(Resolve(listen.AlbumId, listen.Artist, listen.Album), listen.Artist)} · {Listens(listen)} · {Ago(listen.LastListen, _now)}", Math.Max(1, W - 3)), Theme.Dim);
         }
     }
 

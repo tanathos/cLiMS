@@ -170,13 +170,16 @@ public sealed class FooterView : PaintView
     /// <summary>The user clicked the cover: show the playing album full screen.</summary>
     public event Action? CoverClicked;
 
-    /// <summary>The user clicked the artist of the playing track: show that artist in the library.</summary>
-    public event Action<CatalogAlbum>? ArtistClicked;
+    /// <summary>The user clicked an artist of the playing track: show that artist in the library (the album and the artist id, null when unknown).</summary>
+    public event Action<CatalogAlbum, int?>? ArtistClicked;
+
+    /// <summary>The artists of what is playing, one link each (the window has the library that names them); null: the line as one link.</summary>
+    public Func<NowPlaying, IReadOnlyList<CatalogArtist>>? ArtistsOf { get; set; }
 
     /// <summary>The user clicked the album of the playing track: show it in the library, scrolled into view.</summary>
     public event Action<CatalogAlbum>? AlbumClicked;
 
-    private (int X0, int X1) _artistBox;
+    private readonly List<(int X0, int X1, int? Artist)> _artistBoxes = new();
     private (int X0, int X1) _albumBox;
 
     /// <summary>The user clicked the station name of a radio stream: show where it was chosen in the Online tab.</summary>
@@ -194,7 +197,8 @@ public sealed class FooterView : PaintView
         var link = new Attribute(Theme.Fg, Theme.Bg, TextStyle.Underline);
         var linkHover = new Attribute(Theme.HoverFg, Theme.Bg, TextStyle.Underline);
         var end = x + width;
-        _artistBox = _albumBox = (0, 0);
+        _artistBoxes.Clear();
+        _albumBox = (0, 0);
         var s = Clip(now.Station!, Math.Max(0, end - x));
         var cx = Put(x, 1, s, Over(x, x + s.Length, 1) ? linkHover : link);
         _stationBox = (x, cx);
@@ -203,10 +207,10 @@ public sealed class FooterView : PaintView
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(now.Track.Artist))
+        if (!string.IsNullOrWhiteSpace(now.Track.DisplayArtist))
         {
             cx = Put(cx, 1, Clip(sep, end - cx), Theme.Dim);
-            cx = Put(cx, 1, Clip(now.Track.Artist, Math.Max(0, end - cx)), Theme.Normal);
+            cx = Put(cx, 1, Clip(now.Track.DisplayArtist, Math.Max(0, end - cx)), Theme.Normal);
             if (cx >= end)
             {
                 return;
@@ -223,19 +227,28 @@ public sealed class FooterView : PaintView
         const string sep = "  ·  ";
         var link = new Attribute(Theme.Fg, Theme.Bg, TextStyle.Underline);
         var linkHover = new Attribute(Theme.HoverFg, Theme.Bg, TextStyle.Underline);
-        var artist = now.Track.Artist ?? now.Album.ArtistName;
+        var artist = now.Track.DisplayArtist ?? now.Album.DisplayArtist;
         var end = x + width;
 
-        _artistBox = _albumBox = (0, 0);
+        _artistBoxes.Clear();
+        _albumBox = (0, 0);
         var cx = x;
         if (SourceName?.Invoke(now) is { Length: > 0 } source)
         {
             cx = Put(cx, 1, Clip($"[From {source}] ", Math.Max(0, end - cx)), Theme.Dim);
         }
 
-        var s = Clip(artist, Math.Max(0, end - cx));
-        var next = Put(cx, 1, s, Over(cx, cx + s.Length, 1) ? linkHover : link);
-        _artistBox = (cx, next);
+        IReadOnlyList<CatalogArtist> artists = ArtistsOf?.Invoke(now) is { Count: > 0 } known ? known : [new CatalogArtist(0, artist)];
+        var room = Math.Max(0, end - cx);
+        var line = Clip(ArtistLine.Text(artists), room);
+        var next = Put(cx, 1, line, new Attribute(Theme.Fg, Theme.Bg));
+        foreach (var (who, start, length) in ArtistLine.Spans(artists, line.Length))
+        {
+            var from = cx + start;
+            Put(from, 1, line.Substring(start, length), Over(from, from + length, 1) ? linkHover : link);
+            _artistBoxes.Add((from, from + length, who.Id > 0 ? who.Id : null));
+        }
+
         cx = next;
         if (cx >= end)
         {
@@ -243,7 +256,7 @@ public sealed class FooterView : PaintView
         }
 
         cx = Put(cx, 1, Clip(sep, end - cx), Theme.Dim);
-        s = Clip(now.Album.Title, Math.Max(0, end - cx));
+        var s = Clip(now.Album.Title, Math.Max(0, end - cx));
         next = Put(cx, 1, s, Over(cx, cx + s.Length, 1) ? linkHover : link);
         _albumBox = (cx, next);
         cx = next;
@@ -255,8 +268,8 @@ public sealed class FooterView : PaintView
         cx = Put(cx, 1, Clip(sep, end - cx), Theme.Dim);
         // "(3/12)": position in the queue, right-aligned on the same line.
         var count = _player.QueueIndex >= 0 && _player.Queue.Count > 0 ? $"({_player.QueueIndex + 1}/{_player.Queue.Count})" : "";
-        var room = Math.Max(0, end - cx - (count.Length > 0 ? count.Length + 2 : 0));
-        Put(cx, 1, Clip(now.Track.Title, room), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
+        var titleRoom = Math.Max(0, end - cx - (count.Length > 0 ? count.Length + 2 : 0));
+        Put(cx, 1, Clip(now.Track.Title, titleRoom), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
         if (count.Length > 0 && end - cx >= count.Length + 2)
         {
             Put(end - count.Length, 1, count, Theme.Dim);
@@ -529,10 +542,13 @@ public sealed class FooterView : PaintView
 
         if (p.Y == 1 && mouse.Flags.HasFlag(MouseFlags.LeftButtonClicked) && _player.Current is { } playing)
         {
-            if (p.X >= _artistBox.X0 && p.X < _artistBox.X1)
+            foreach (var (from, to, artist) in _artistBoxes)
             {
-                ArtistClicked?.Invoke(playing.Album);
-                return true;
+                if (p.X >= from && p.X < to)
+                {
+                    ArtistClicked?.Invoke(playing.Album, artist);
+                    return true;
+                }
             }
 
             if (p.X >= _albumBox.X0 && p.X < _albumBox.X1)

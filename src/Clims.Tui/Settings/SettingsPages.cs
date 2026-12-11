@@ -71,6 +71,7 @@ public static class SettingsPages
     [
         SettingItems.Choice("Album layout", s => s.Ui.AlbumLayout, (s, v) => s with { Ui = s.Ui with { AlbumLayout = v } }, Layouts, "library and recently added: a list, or a grid of covers (F7 switches for the session)"),
         SettingItems.Choice("Grid panel background", s => s.Ui.GridBackground, (s, v) => s with { Ui = s.Ui with { GridBackground = v } }, Backdrops, "the tracklist under a cover of the grid: the cover enlarged and blocky, or one tint of it"),
+        SettingItems.Toggle("Next track in full screen", s => s.Ui.NextTrackNotice, (s, v) => s with { Ui = s.Ui with { NextTrackNotice = v } }, "in the last 15 seconds of a track, the next one fades in after its name"),
         SettingItems.Toggle("Version number", s => s.Ui.ShowVersion, (s, v) => s with { Ui = s.Ui with { ShowVersion = v } }, "faint, under the volume bar"),
     ];
 

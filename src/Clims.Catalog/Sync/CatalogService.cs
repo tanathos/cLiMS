@@ -6,7 +6,7 @@ namespace Clims.Catalog;
 public sealed class CatalogService : ICatalogService
 {
     private static readonly TrackTags SyncTags =
-        TrackTags.Artist | TrackTags.ArtistId | TrackTags.AlbumId | TrackTags.TrackNumber | TrackTags.Disc | TrackTags.Duration | TrackTags.Genre;
+        TrackTags.Artist | TrackTags.ArtistId | TrackTags.AlbumId | TrackTags.TrackNumber | TrackTags.Disc | TrackTags.Duration | TrackTags.Genre | TrackTags.RoleIds;
 
     private static readonly TrackTags RefreshTags = SyncTags | TrackTags.Url;
 
@@ -20,6 +20,7 @@ public sealed class CatalogService : ICatalogService
     private CancellationTokenSource? _syncCts;
     private bool _deferred;
     private bool _promptOutstanding;
+    private bool _outdatedAsked;
 
     /// <summary>Creates the service. Nothing is loaded or contacted until <see cref="StartAsync"/>.</summary>
     public CatalogService(ILmsClient client, CatalogServiceOptions options)
@@ -119,6 +120,13 @@ public sealed class CatalogService : ICatalogService
                 _deferred = false;
                 _promptOutstanding = false;
                 SetStatus(new SyncStatus(SyncState.Synced, true, null, current!.Meta!.SyncedAt, null));
+                if (current.Meta.Details < CatalogMeta.CurrentDetails && !_outdatedAsked)
+                {
+                    // The server has not changed, but this version reads more than the saved library holds. Asked once a run.
+                    _outdatedAsked = true;
+                    Prompt(new SyncPrompt(SyncPromptReason.IndexOutdated, "composers, all artists of an album"));
+                }
+
                 break;
             default:
                 SetStatus(new SyncStatus(SyncState.ServerChanged, true, null, current!.Meta!.SyncedAt, assessment.Reason));
@@ -174,7 +182,8 @@ public sealed class CatalogService : ICatalogService
             var page = await _client.Library
                 .GetTracksAsync(new TrackQuery { AlbumId = albumId, Tags = RefreshTags, Sort = TrackSort.TrackNumber }, 0, 1000, cancellationToken)
                 .ConfigureAwait(false);
-            var tracks = page.Items.Select(t => ToCatalogTrack(t, albumId)).ToList();
+            var names = catalog.Artists.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First().Name);
+            var tracks = page.Items.Select(t => ToCatalogTrack(t, albumId, id => names.GetValueOrDefault(id))).ToList();
             if (!catalog.ReplaceAlbumTracks(albumId, tracks))
             {
                 return false;
@@ -238,20 +247,24 @@ public sealed class CatalogService : ICatalogService
 
             var artists = (await FetchAllAsync((s, c, t) => _client.Library.GetArtistsAsync(null, s, c, t), ct).ConfigureAwait(false))
                 .Select(a => new CatalogArtist(a.Id, a.Name)).ToList();
+            var names = artists.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First().Name);
+            Func<int, string?> nameOf = id => names.GetValueOrDefault(id);
+            var composers = (await FetchAllAsync((s, c, t) => _client.Library.GetArtistsAsync(new ArtistQuery { Role = "COMPOSER" }, s, c, t), ct).ConfigureAwait(false))
+                .Select(a => new CatalogComposer(a.Id, a.Name)).ToList();
             Report(stages, "artists", 1, 1);
 
             var albums = (await FetchAllAsync((s, c, t) => _client.Library.GetAlbumsAsync(new AlbumQuery(), s, c, t), ct).ConfigureAwait(false))
-                .Select(ToCatalogAlbum).ToList();
+                .Select(a => ToCatalogAlbum(a, nameOf)).ToList();
             Report(stages, "albums", 1, 1);
 
             // First build: the library is browsable as soon as artists and albums are in, while tracks stream in.
             // Track lists of visible albums are fetched live in the meantime (the on-view refresh).
             if (!hadIndex)
             {
-                Publish(new Catalog(genres, artists, albums, Array.Empty<CatalogTrack>(), null, tracksLoaded: false));
+                Publish(new Catalog(genres, artists, albums, Array.Empty<CatalogTrack>(), null, tracksLoaded: false, composers: composers));
             }
 
-            var tracks = await FetchTracksAsync(stages, ct).ConfigureAwait(false);
+            var tracks = await FetchTracksAsync(stages, nameOf, ct).ConfigureAwait(false);
             var genreTracks = await FetchGenreTracksAsync(genres, stages, ct).ConfigureAwait(false);
 
             var meta = new CatalogMeta(
@@ -262,7 +275,7 @@ public sealed class CatalogService : ICatalogService
                 server.ArtistCount,
                 server.GenreCount,
                 _options.Now());
-            var full = new Catalog(genres, artists, albums, tracks, meta, genreTracks: genreTracks);
+            var full = new Catalog(genres, artists, albums, tracks, meta, genreTracks: genreTracks, composers: composers);
             ct.ThrowIfCancellationRequested();
             await Task.Run(() => _store?.Save(full), CancellationToken.None).ConfigureAwait(false);
 
@@ -300,7 +313,7 @@ public sealed class CatalogService : ICatalogService
         SetStatus(new SyncStatus(state, current?.Meta is not null, null, current?.Meta?.SyncedAt, detail));
     }
 
-    private async Task<List<CatalogTrack>> FetchTracksAsync(Progress stages, CancellationToken ct)
+    private async Task<List<CatalogTrack>> FetchTracksAsync(Progress stages, Func<int, string?> nameOf, CancellationToken ct)
     {
         // An explicit sort is required: with the genre tag, LMS 9.1.1 drops the connection for sort:title and for no
         // sort at all, but answers sort:albumtrack (about 7 s per 2 000 tracks on a Raspberry Pi).
@@ -317,7 +330,7 @@ public sealed class CatalogService : ICatalogService
             {
                 if (t.AlbumId is { } albumId)
                 {
-                    all.Add(ToCatalogTrack(t, albumId));
+                    all.Add(ToCatalogTrack(t, albumId, nameOf));
                 }
             }
 
@@ -464,11 +477,13 @@ public sealed class CatalogService : ICatalogService
         StatusChanged?.Invoke(status);
     }
 
-    private static CatalogAlbum ToCatalogAlbum(Album a) =>
-        new(a.Id, a.Title, a.ArtistId, a.ArtistName ?? string.Empty, a.Year, a.ArtworkTrackId, a.IsCompilation, a.DiscCount);
+    private static CatalogAlbum ToCatalogAlbum(Album a, Func<int, string?> nameOf) =>
+        new(a.Id, a.Title, a.ArtistId, a.ArtistName ?? string.Empty, a.Year, a.ArtworkTrackId, a.IsCompilation, a.DiscCount,
+            ArtistNames.Join(a.ArtistIds, a.ArtistId, a.ArtistName, nameOf), a.ArtistIds);
 
-    private static CatalogTrack ToCatalogTrack(Track t, int albumId) =>
-        new(t.Id, albumId, t.Title, t.Artist, t.ArtistId, Math.Max(1, t.DiscNumber ?? 1), t.TrackNumber ?? 0, t.Duration, t.Genre, t.Url);
+    private static CatalogTrack ToCatalogTrack(Track t, int albumId, Func<int, string?> nameOf) =>
+        new(t.Id, albumId, t.Title, t.Artist, t.ArtistId, Math.Max(1, t.DiscNumber ?? 1), t.TrackNumber ?? 0, t.Duration, t.Genre, t.Url, t.ComposerIds,
+            ArtistNames.Join(t.ArtistIds, t.ArtistId, t.Artist, nameOf), t.ArtistIds);
 
     /// <summary>Builds the progress text, for example <c>artists ✓ albums ✓ tracks 42%</c>.</summary>
     private sealed class Progress

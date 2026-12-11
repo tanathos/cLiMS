@@ -17,6 +17,9 @@ public sealed record UiSettings
 
     public ThemeSettings Theme { get; init; } = new();
 
+    /// <summary>True: in its last seconds, the full-screen view names the next track after the playing one, fading in.</summary>
+    public bool NextTrackNotice { get; init; } = true;
+
     /// <summary>False: no version number under the volume bar.</summary>
     public bool ShowVersion { get; init; } = true;
 }

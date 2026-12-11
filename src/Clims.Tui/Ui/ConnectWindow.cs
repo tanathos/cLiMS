@@ -146,6 +146,11 @@ public sealed class ConnectWindow : Window
 
     private void OnKey(object? sender, Key key)
     {
+        if (key.Handled)
+        {
+            return;
+        }
+
         if (key == Key.Q.WithCtrl)
         {
             Outcome = new ConnectResult(ConnectChoice.Cancelled);

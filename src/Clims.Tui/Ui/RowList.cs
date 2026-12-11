@@ -87,22 +87,16 @@ public sealed class RowList : PaintView
         // Only when the selection moved, otherwise wheel scrolling would be snapped back to the selected row.
         if (_revealSelection && _selected >= 0 && H > 0)
         {
-            _offset = _selected < _offset ? _selected : _selected >= _offset + H ? _selected - H + 1 : _offset;
+            _offset = _selected < _offset ? _selected : Math.Max(_offset, FirstShowing(_selected));
             _revealSelection = false;
         }
 
-        _offset = Math.Clamp(_offset, 0, Math.Max(0, _rows.Count - H));
+        _offset = Math.Clamp(_offset, 0, MaxOffset());
 
         var focused = HasFocus;
         var contentWidth = W - 1;
-        for (var y = 0; y < H; y++)
+        for (int i = _offset, y = 0; i < _rows.Count && y < H; y += _rows[i].Height, i++)
         {
-            var i = _offset + y;
-            if (i >= _rows.Count)
-            {
-                break;
-            }
-
             var row = _rows[i];
             var attr = i == _selected
                 ? (focused ? Theme.Selected : Theme.SelectedDim)
@@ -110,17 +104,35 @@ public sealed class RowList : PaintView
                 : row.Kind == RowKind.More ? Theme.Dim
                 : Zebra && i % 2 == 1 ? Theme.Alt : Theme.Normal;
 
-            FillRow(y, 0, contentWidth, attr);
+            for (var r = 0; r < row.Height; r++)
+            {
+                FillRow(y + r, 0, contentWidth, attr);
+            }
+
             var right = row.Right.Length > 0 ? row.Right + " " : "";
-            var shown = Clip(row.Text, contentWidth - 1 - right.Length);
-            Put(1, y, shown, attr);
+            var x = 1;
+            var textY = y;
+            if (row.Cover is { } cover)
+            {
+                DrawCover(1, y, CoverCols, CoverRows, cover, CoverPlace.Library);
+                x = 1 + CoverCols + 1;
+                if (row.Caption is { Length: > 0 } caption)
+                {
+                    Put(x, y, Clip(caption, contentWidth - x - right.Length), i == _selected ? attr : new Attribute(Theme.FgDim, attr.Background));
+                    textY = y + 1;
+                }
+            }
+
+            var shown = Clip(row.Text, contentWidth - x - (textY == y ? right.Length : 0));
+            // A row with a cover has its text in bold, unless it says which part is.
+            Put(x, textY, shown, row.Cover is null || row.Bold is not null ? attr : new Attribute(attr.Foreground, attr.Background, attr.Style | TextStyle.Bold));
             if (row.Bold is { } bold && bold.Start < shown.Length)
             {
                 var bolded = new Attribute(attr.Foreground, attr.Background, attr.Style | TextStyle.Bold);
-                Put(1 + bold.Start, y, shown.Substring(bold.Start, Math.Min(bold.Length, shown.Length - bold.Start)), bolded);
+                Put(x + bold.Start, textY, shown.Substring(bold.Start, Math.Min(bold.Length, shown.Length - bold.Start)), bolded);
             }
 
-            if (IconFor?.Invoke(row) is { } icon && IconX(row) + icon.Length < contentWidth - right.Length)
+            if (row.Cover is null && IconFor?.Invoke(row) is { } icon && IconX(row) + icon.Length < contentWidth - right.Length)
             {
                 Put(IconX(row), y, icon, i == _selected ? attr : new Attribute(Theme.Accent, attr.Background));
             }
@@ -131,7 +143,64 @@ public sealed class RowList : PaintView
             }
         }
 
-        PaintScrollbar(_rows.Count, _offset, H);
+        PaintScrollbar(_rows.Count, _offset, Math.Max(1, FitCount()));
+    }
+
+    /// <summary>Cells of the cover of a row that has one: square on a usual terminal cell (about twice as tall as wide).</summary>
+    private const int CoverCols = 4;
+
+    private const int CoverRows = 2;
+
+    /// <summary>The row under line <paramref name="line"/> of the view, or -1.</summary>
+    private int RowAt(int line)
+    {
+        for (int i = _offset, y = 0; i < _rows.Count && line >= 0; i++)
+        {
+            y += _rows[i].Height;
+            if (line < y)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>How many rows fit completely from the current offset.</summary>
+    private int FitCount()
+    {
+        var n = 0;
+        for (int i = _offset, y = 0; i < _rows.Count; i++, n++)
+        {
+            y += _rows[i].Height;
+            if (y > H)
+            {
+                break;
+            }
+        }
+
+        return n;
+    }
+
+    /// <summary>The first row from which everything to the end fits in the view.</summary>
+    private int MaxOffset() => _rows.Count == 0 ? 0 : FirstShowing(_rows.Count - 1);
+
+    /// <summary>The lowest offset at which row <paramref name="last"/> still fits at the bottom of the view.</summary>
+    private int FirstShowing(int last)
+    {
+        var first = last;
+        for (int i = last, y = 0; i >= 0; i--)
+        {
+            y += _rows[i].Height;
+            if (y > H)
+            {
+                break;
+            }
+
+            first = i;
+        }
+
+        return first;
     }
 
     protected override bool OnKeyDown(Key key)
@@ -145,10 +214,10 @@ public sealed class RowList : PaintView
                 Select(NextSelectable(_selected, -1), true);
                 return true;
             case KeyCode.PageDown:
-                Select(NextSelectable(Math.Min(_rows.Count - 1, _selected + Math.Max(1, H - 1)) - 1, 1), true);
+                Select(NextSelectable(Math.Min(_rows.Count - 1, _selected + Page) - 1, 1), true);
                 return true;
             case KeyCode.PageUp:
-                Select(NextSelectable(Math.Max(0, _selected - Math.Max(1, H - 1)) + 1, -1), true);
+                Select(NextSelectable(Math.Max(0, _selected - Page) + 1, -1), true);
                 return true;
             case KeyCode.Home:
                 Select(NextSelectable(-1, 1), true);
@@ -195,9 +264,9 @@ public sealed class RowList : PaintView
             return true;
         }
 
-        if (ScrollbarMouse(mouse, _rows.Count > H, y =>
+        if (ScrollbarMouse(mouse, MaxOffset() > 0, y =>
             {
-                _offset = OffsetFromScrollbar(y, _rows.Count, H);
+                _offset = Math.Clamp(OffsetFromScrollbar(y, _rows.Count, Math.Max(1, FitCount())), 0, MaxOffset());
                 SetNeedsDraw();
             }))
         {
@@ -207,7 +276,7 @@ public sealed class RowList : PaintView
         if (mouse.Flags.HasFlag(MouseFlags.RightButtonClicked) && mouse.Position is { } rp)
         {
             SetFocus();
-            var at = _offset + rp.Y;
+            var at = RowAt(rp.Y);
             if (at >= 0 && at < _rows.Count && _rows[at].Kind != RowKind.Header)
             {
                 Select(at, true);
@@ -224,8 +293,8 @@ public sealed class RowList : PaintView
             if (click)
             {
                 SetFocus();
-                var i = _offset + p.Y;
-                if (i >= 0 && i < _rows.Count && IconFor?.Invoke(_rows[i]) is { } glyph
+                var i = RowAt(p.Y);
+                if (i >= 0 && i < _rows.Count && _rows[i].Cover is null && IconFor?.Invoke(_rows[i]) is { } glyph
                     && p.X >= IconX(_rows[i]) - 1 && p.X <= IconX(_rows[i]) + glyph.Length)
                 {
                     SetFocus();
@@ -290,9 +359,12 @@ public sealed class RowList : PaintView
         return from >= 0 && from < _rows.Count ? from : -1;
     }
 
+    /// <summary>Rows a Page Up / Page Down moves: one screen less one row (as many rows as fit, which is fewer when they are taller).</summary>
+    private int Page => Math.Max(1, FitCount() - 1);
+
     private void Scroll(int delta)
     {
-        _offset = Math.Clamp(_offset + delta, 0, Math.Max(0, _rows.Count - H));
+        _offset = Math.Clamp(_offset + delta, 0, MaxOffset());
         SetNeedsDraw();
     }
 

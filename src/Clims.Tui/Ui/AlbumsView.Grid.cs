@@ -31,12 +31,14 @@ public sealed partial class AlbumsView
 
     /// <summary>The part of the open panel under the pointer that lights up (the play icon, the artist, the year); None for the rest.</summary>
     private GridPart _hoverPanel;
+    private int _hoverArtist;
 
     /// <summary>What lights up under the pointer: the play icon, the artist or the year of the open panel; None for anything else.</summary>
     private GridPart HoverPart()
     {
-        var part = Pointer is { } at ? GridLocate(at.X, at.Y).Part : GridPart.None;
-        return part is GridPart.Play or GridPart.PanelArtist or GridPart.PanelYear ? part : GridPart.None;
+        var target = Pointer is { } at ? GridLocate(at.X, at.Y) : default;
+        _hoverArtist = target.Part == GridPart.PanelArtist ? target.Artist : 0;
+        return target.Part is GridPart.Play or GridPart.PanelArtist or GridPart.PanelYear ? target.Part : GridPart.None;
     }
 
     /// <summary>
@@ -46,13 +48,27 @@ public sealed partial class AlbumsView
     private (string Artist, string Year, int YearX) PanelWho(CatalogAlbum album)
     {
         var room = PanelTextW;
-        var artist = ShowArtist && album.ArtistName.Length > 0 ? Clip(album.ArtistName, room) : "";
+        var artist = ShowArtist && album.ArtistName.Length > 0 ? Clip(album.DisplayArtist, room) : "";
         var yearX = PanelTextX + artist.Length + (artist.Length > 0 ? 1 : 0);
         var year = album.Year > 0 ? Clip($"({album.Year})", Math.Max(0, PanelTextX + room - yearX)) : "";
         return (artist, year, yearX);
     }
 
-    private readonly record struct GridTarget(int Album, GridPart Part, int Track = -1);
+    private readonly record struct GridTarget(int Album, GridPart Part, int Track = -1, int Artist = 0);
+
+    /// <summary>The artist whose name covers column <paramref name="x"/> of a line of artists drawn from <paramref name="left"/>, if any.</summary>
+    private int? ArtistAt(CatalogAlbum album, string shown, int left, int x)
+    {
+        foreach (var (who, start, length) in ArtistLine.Spans(ArtistsOf(album), shown.Length))
+        {
+            if (x >= left + start && x < left + start + length)
+            {
+                return who.Id;
+            }
+        }
+
+        return null;
+    }
 
     private int _expanded = -1;
     private int _gridCols = 1;
@@ -205,7 +221,7 @@ public sealed partial class AlbumsView
         var artistAttr = selected ? titleAttr : Theme.Dim;
 
         var title = Clip(album.Title, room);
-        var artist = ShowArtist ? Clip(album.ArtistName, room) : album.Year > 0 ? album.Year.ToString() : "";
+        var artist = ShowArtist ? Clip(album.DisplayArtist, room) : album.Year > 0 ? album.Year.ToString() : "";
         // Every cell of the two text rows is written (a cover that was here a moment ago must not show through) and claimed.
         for (var line = 0; line < ItemTextRows; line++)
         {
@@ -296,7 +312,12 @@ public sealed partial class AlbumsView
         var (artist, year, yearX) = PanelWho(album);
         if (artist.Length > 0)
         {
-            PutBack(textX, contentTop + 1, artist, _hoverPanel == GridPart.PanelArtist ? Theme.HoverFg : Theme.Accent, TextStyle.Underline);
+            PutBack(textX, contentTop + 1, artist, Theme.Accent);
+            foreach (var (who, start, length) in ArtistLine.Spans(ArtistsOf(album), artist.Length))
+            {
+                var lit = _hoverPanel == GridPart.PanelArtist && _hoverArtist == who.Id;
+                PutBack(textX + start, contentTop + 1, artist.Substring(start, length), lit ? Theme.HoverFg : Theme.Accent, TextStyle.Underline);
+            }
         }
 
         if (year.Length > 0)
@@ -406,11 +427,11 @@ public sealed partial class AlbumsView
                 return new GridTarget(i, GridPart.Title);
             }
 
-            var name = _albums[i].ArtistName;
+            var name = _albums[i].DisplayArtist;
             var width = Math.Min(name.Length, Math.Max(1, _slotW - 2));
             var start = c * _slotW + (_slotW - width) / 2;
-            return ShowArtist && name.Length > 0 && x >= start && x < start + width
-                ? new GridTarget(i, GridPart.Artist)
+            return ShowArtist && ArtistAt(_albums[i], Clip(name, width), start, x) is { } who
+                ? new GridTarget(i, GridPart.Artist, Artist: who)
                 : new GridTarget(i, GridPart.Title);
         }
 
@@ -449,9 +470,9 @@ public sealed partial class AlbumsView
         if (content == 1)
         {
             var (artist, year, yearX) = PanelWho(album);
-            if (artist.Length > 0 && x >= textX && x < textX + artist.Length)
+            if (artist.Length > 0 && ArtistAt(album, artist, textX, x) is { } who)
             {
-                return new GridTarget(_expanded, GridPart.PanelArtist);
+                return new GridTarget(_expanded, GridPart.PanelArtist, Artist: who);
             }
 
             if (year.Length > 0 && x >= yearX && x < yearX + year.Length)
@@ -545,10 +566,10 @@ public sealed partial class AlbumsView
             case GridPart.Artist:
                 Select(target.Album);
                 SetNeedsDraw();
-                ArtistClicked?.Invoke(album);
+                ArtistClicked?.Invoke(album, target.Artist > 0 ? target.Artist : null);
                 break;
             case GridPart.PanelArtist:
-                ArtistClicked?.Invoke(album);
+                ArtistClicked?.Invoke(album, target.Artist > 0 ? target.Artist : null);
                 break;
             case GridPart.PanelYear:
                 YearClicked?.Invoke(album.Year);

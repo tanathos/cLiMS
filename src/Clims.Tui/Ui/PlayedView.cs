@@ -301,16 +301,9 @@ public sealed partial class PlayedView : PaintView
         end = PutLegend(end, top, Math.Max(0, 1 + width - end), [("Esc", "close"), ("Tab", "switch"), ("Enter", "play"), ("t", "opens")], Theme.Bg);
         Put(end, top, (" " + new string('─', width))[..Math.Max(0, 1 + width - end)], Theme.Dim);
         var rows = DetailRows;
+        // Only clamped here: the wheel may scroll the selected play out of sight (the keys bring it back, see MoveDetail).
         _detailSelected = Math.Clamp(_detailSelected, 0, Math.Max(0, _detail.Count - 1));
         _detailOffset = Math.Clamp(_detailOffset, 0, Math.Max(0, _detail.Count - rows));
-        if (_detailSelected < _detailOffset)
-        {
-            _detailOffset = _detailSelected;
-        }
-        else if (_detailSelected >= _detailOffset + rows)
-        {
-            _detailOffset = _detailSelected - rows + 1;
-        }
 
         for (var r = 0; r < rows; r++)
         {
@@ -354,6 +347,23 @@ public sealed partial class PlayedView : PaintView
         _detailSelected = 0;
         _detailOffset = 0;
         _inDetail = false;
+        SetNeedsDraw();
+    }
+
+    /// <summary>Moves the selection in the plays of a genre and scrolls just enough to keep it in sight.</summary>
+    private void MoveDetail(int delta)
+    {
+        var rows = DetailRows;
+        _detailSelected = Math.Clamp(_detailSelected + delta, 0, Math.Max(0, _detail.Count - 1));
+        if (_detailSelected < _detailOffset)
+        {
+            _detailOffset = _detailSelected;
+        }
+        else if (_detailSelected >= _detailOffset + rows)
+        {
+            _detailOffset = _detailSelected - rows + 1;
+        }
+
         SetNeedsDraw();
     }
 
@@ -428,7 +438,7 @@ public sealed partial class PlayedView : PaintView
         var dim = selected ? attr : new Terminal.Gui.Drawing.Attribute(Theme.FgDim, Theme.Bg);
         Put(1, y, when, dim);
         Put(18, y, Clip(play.Title, titleW - 1), attr);
-        Put(18 + titleW, y, Clip(play.Artist, artistW - 1), dim);
+        Put(18 + titleW, y, Clip(ArtistsOf(Resolve(play.AlbumId, play.Artist, play.Album), play.Artist), artistW - 1), dim);
         Put(18 + titleW + artistW, y, Clip(play.Album, albumW - 1), dim);
     }
 
@@ -470,7 +480,7 @@ public sealed partial class PlayedView : PaintView
         var selected = index == _selected;
         var attr = selected ? (HasFocus ? Theme.Selected : Theme.SelectedDim) : Theme.Normal;
         var room = Math.Max(1, slotW - 2);
-        var lines = new[] { Clip(listen.Album, room), Clip(listen.Artist, room), Clip($"{Listens(listen)} · {Ago(listen.LastListen, _now)}", room) };
+        var lines = new[] { Clip(listen.Album, room), Clip(ArtistsOf(album, listen.Artist), room), Clip($"{Listens(listen)} · {Ago(listen.LastListen, _now)}", room) };
 
         // Every cell of the text rows is written (a cover that was here a moment ago must not show through) and claimed.
         for (var r = 0; r < TextRows; r++)
@@ -586,6 +596,9 @@ public sealed partial class PlayedView : PaintView
         return _byName.GetValueOrDefault(key);
     }
 
+    /// <summary>All artists of a logged album: the log names only the first, the index knows the others.</summary>
+    private static string ArtistsOf(CatalogAlbum? album, string logged) => album?.AllArtists ?? logged;
+
     /// <summary>The album of the selected line and its tracks (null when the index does not know it), with the logged track's position for a track line.</summary>
     private (CatalogAlbum Album, IReadOnlyList<CatalogTrack> Tracks, int Index)? Selected()
     {
@@ -682,8 +695,7 @@ public sealed partial class PlayedView : PaintView
                 };
                 if (step != 0)
                 {
-                    _detailSelected = Math.Clamp(_detailSelected + step, 0, _detail.Count - 1);
-                    SetNeedsDraw();
+                    MoveDetail(step);
                     return true;
                 }
 

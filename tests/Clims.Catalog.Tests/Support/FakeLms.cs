@@ -19,6 +19,8 @@ public sealed class FakeLms : ILmsClient, ILibraryApi, IServerApi
 
     public List<Artist> Artists { get; } = new();
 
+    public List<Artist> Composers { get; } = new();
+
     public List<Album> Albums { get; } = new();
 
     public List<Track> Tracks { get; } = new();
@@ -172,6 +174,11 @@ public sealed class FakeLms : ILmsClient, ILibraryApi, IServerApi
         }
 
         ThrowIfDown();
+        if (query?.Role == "COMPOSER")
+        {
+            return Slice(Composers, start, count);
+        }
+
         ArtistCalls++;
         return Slice(Artists, start, count);
     }

@@ -8,7 +8,8 @@ namespace Clims.Tui.Ui;
 /// <summary>
 /// The Online tab: the radios and apps (Spotty, SpotOn, TIDAL, radio directories…) the server has installed. Every plugin is browsed
 /// level by level the way the server's own menus work, and what is chosen is played on the player. Nothing is shown from the local
-/// library here, and nothing is cached: every level is asked for when it is opened.
+/// library here, and nothing is cached: every level is asked for when it is opened. Lists of albums, tracks and the like show their
+/// covers, fetched through the server and kept in memory only (see <see cref="OnlineArtwork"/>).
 /// </summary>
 public sealed class OnlineTab : View
 {
@@ -600,10 +601,15 @@ public sealed class OnlineTab : View
     private static List<Row> LevelRows(Level level)
     {
         var rows = new List<Row> { new(level.Crumb, Kind: RowKind.Header) };
+        // A level with real artwork (albums, tracks, playlists, artists, stations) shows a small cover per line, its second line (an
+        // album's artist) above the title; menus, whose pictures are only the plugin's icons, stay one line per item.
+        var covers = level.Items.Any(i => !i.IsText && OnlineArtwork.IsArtwork(i.Image));
         foreach (var item in level.Items)
         {
             var right = item.IsAudio && item.HasItems ? "▶ ›" : item.IsAudio ? "▶" : item.IsSearch ? "search" : item.HasItems ? "›" : "";
-            rows.Add(item.IsText ? new Row(item.Name, Kind: RowKind.More) : new Row(item.Name, right, Data: item));
+            rows.Add(item.IsText ? new Row(item.Name, Kind: RowKind.More)
+                : covers ? CoverRow(item, right)
+                : new Row(item.Name, right, Data: item));
         }
 
         if (level.Loading)
@@ -624,6 +630,14 @@ public sealed class OnlineTab : View
         }
 
         return rows;
+    }
+
+    /// <summary>A line with a cover: the second line (an album's artist) above, then the title in bold and the year after it.</summary>
+    private static Row CoverRow(OnlineItem item, string right)
+    {
+        var title = item.DisplayTitle;
+        var text = item.Year is { } year ? $"{title}  {year}" : title;
+        return new Row(text, right, Data: item, Bold: (0, title.Length), Cover: new CoverKey(OnlineArtwork.PathOf(item.Image), 0), Caption: item.Subtitle);
     }
 
     private sealed record PendingSearch(OnlineApp App, string? ItemId);

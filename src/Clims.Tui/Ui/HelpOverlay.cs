@@ -30,7 +30,7 @@ public sealed class HelpOverlay : PaintView
         ("F6", "Library view: Album Artist / Genre / Year"),
         ("F7", "Library and Recently added: list or grid of covers. Grid: a click on a cover or Enter opens its tracklist under the row (Esc or another click closes it)"),
         ("F7", "Played albums: grid or mosaic (covers only, more listens make a larger cover; the bottom line names the album)"),
-        ("Album view (click the player's cover)", ""),
+        ("Album view (click the player's cover, or Ctrl+Enter or F12)", ""),
         ("Up  Down  PgUp  PgDn", "Scroll the lyrics (the mouse wheel too); synced lyrics follow the music again after 8 s"),
         ("[  ]", "Shift the timing of synced lyrics by -0.5 s / +0.5 s"),
         ("R  L", "Lyrics: look for another version from the next enabled provider (each press tries the next one) / turn online lookup on (it sends artist, album, title and length to the providers)"),

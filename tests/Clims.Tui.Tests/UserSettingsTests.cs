@@ -132,4 +132,11 @@ public class UserSettingsTests
         Assert.Equal("http://new/", server.Url);
         Assert.Equal("me", server.Username);
     }
+
+    [Fact]
+    public void The_next_track_notice_is_on_unless_the_file_turns_it_off()
+    {
+        Assert.True(Read("""{"UI":{"ShowVersion":true}}""").Ui.NextTrackNotice);
+        Assert.False(Read("""{"UI":{"NextTrackNotice":false}}""").Ui.NextTrackNotice);
+    }
 }

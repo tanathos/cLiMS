@@ -70,9 +70,12 @@ public enum TrackTags
     /// <summary>The remote flag and the station name of a stream (<c>x</c>).</summary>
     Remote = 1 << 20,
 
+    /// <summary>Ids of the contributors by role (<c>S</c>), of which <c>composer_ids</c> is read.</summary>
+    RoleIds = 1 << 21,
+
     /// <summary>What a track list needs: artist, album, duration, number, ids, artwork and file URL.</summary>
     List = Artist | Album | Duration | TrackNumber | Year | Url | ArtworkTrackId | ArtworkUrl | Remote | AlbumId | ArtistId | Disc,
 
     /// <summary>Everything the models understand.</summary>
-    All = (1 << 21) - 1,
+    All = (1 << 22) - 1,
 }
