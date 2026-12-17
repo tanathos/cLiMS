@@ -53,7 +53,7 @@ public sealed class SpectrumFeed
     public float[] Chroma => _chroma;
 
     /// <summary>True when there is a live feed to take the notes from (whether or not it is playing at the moment).</summary>
-    public bool HasChroma => Live is not null;
+    public bool HasChroma => Live?.IsFound == true;
 
     /// <summary>True: <see cref="Pulse"/> follows the drum hits of the live feed.</summary>
     public bool BeatPulse { get; set; }

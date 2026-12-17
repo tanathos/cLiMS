@@ -1,4 +1,3 @@
-using System.Net;
 using Clims.Lms;
 using StbImageSharp;
 
@@ -23,8 +22,8 @@ internal sealed class TrackWatcher : IDisposable
     /// <param name="playerId">The player to ask about, read at each poll (the MAC vismux reports arrives a moment after the start).</param>
     public TrackWatcher(LmsServer server, Func<string?> playerId, Action<string> log)
     {
-        var credentials = server.User is { } user ? new NetworkCredential(user, SecretStore.Unprotect(server.ProtectedPassword) ?? "") : null;
-        _lms = new LmsClient(new LmsClientOptions { BaseUri = server.Url, Credentials = credentials, Timeout = TimeSpan.FromSeconds(5) });
+        var credentials = server.Credentials();
+        _lms = server.CreateClient();
         _http = new HttpClient(new HttpClientHandler { Credentials = credentials, PreAuthenticate = credentials is not null }) { Timeout = TimeSpan.FromSeconds(5) };
         _playerId = playerId;
         _log = log;

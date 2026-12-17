@@ -7,7 +7,7 @@ public class MilkOptionsTests
     private const string Settings = """{"UI":{"Visualizer":{"Host":" 192.168.1.20 ","Style":"Slim","Port":23999}}}""";
 
     [Fact]
-    public void The_player_comes_from_the_cLiMS_settings()
+    public void An_address_in_the_cLiMS_settings_is_used()
     {
         var options = MilkOptions.Parse([], Settings);
 
@@ -36,11 +36,12 @@ public class MilkOptionsTests
     [InlineData("not json")]
     [InlineData("""{"UI":{"Visualizer":{"Host":""}}}""")]
     [InlineData("""{"Servers":[]}""")]
-    public void No_player_without_one_in_the_settings_or_on_the_command_line(string? settings)
+    public void Without_an_address_the_server_is_asked_for_the_player(string? settings)
     {
         var options = MilkOptions.Parse([], settings);
 
         Assert.Null(options.Host);
+        Assert.True(options.LiveFeed);
         Assert.Equal(MilkOptions.DefaultPort, options.Port);
     }
 
@@ -66,6 +67,19 @@ public class MilkOptionsTests
         Assert.Equal(new Uri("http://one:9000/"), MilkOptions.Parse([], servers.Replace("\"u2\"}}", "\"gone\"}}")).Server?.Url);
         Assert.Equal(new Uri("http://lms.lan:9000/"), MilkOptions.Parse(["--lms", "http://lms.lan:9000/"], servers).Server?.Url);
         Assert.Null(MilkOptions.Parse([], Settings).Server);
+
+        // A saved server named on the command line (as Alt+V does) keeps its login.
+        Assert.Equal(new LmsServer(new Uri("http://two:9000/"), "me", "xyz", "cc:dd"), MilkOptions.Parse(["--lms", "http://two:9000", "--player", "cc:dd"], servers.Replace("\"u2\"}}", "\"u1\"}}")).Server);
+        Assert.Null(MilkOptions.Parse(["--lms", "http://lms.lan:9000/"], servers).Server?.User);
+    }
+
+    [Fact]
+    public void The_live_feed_switched_off_in_cLiMS_is_off_here_unless_the_command_line_names_an_address()
+    {
+        const string off = """{"UI":{"Visualizer":{"Host":"192.168.1.20","LiveFeed":false}}}""";
+
+        Assert.Equal((null, false), (MilkOptions.Parse([], off).Host, MilkOptions.Parse([], off).LiveFeed));
+        Assert.Equal(("player.lan", true), (MilkOptions.Parse(["--host", "player.lan"], off).Host, MilkOptions.Parse(["--host", "player.lan"], off).LiveFeed));
     }
 
     [Fact]

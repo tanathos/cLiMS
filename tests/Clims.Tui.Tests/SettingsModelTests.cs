@@ -202,15 +202,25 @@ public sealed class SettingsModelTests : IDisposable
     }
 
     [Fact]
-    public void A_typed_address_may_be_emptied_and_asks_for_a_restart_only_when_it_changed()
+    public void The_live_feed_is_on_unless_switched_off_which_needs_a_restart()
     {
-        var model = Open(Model(), "UI", "Live feed: player address");
+        var model = Open(Model(), "UI", "Live feed");
 
-        Assert.Null(model.SetText(""));
-        Assert.False(model.RestartNeeded);
-        Assert.Null(model.SetText("192.168.1.20"));
+        Assert.True(_store.Current.Ui.Visualizer.LiveFeed);
+        model.Activate();
+        Assert.False(_store.Current.Ui.Visualizer.LiveFeed);
         Assert.True(model.RestartNeeded);
-        Assert.Equal("192.168.1.20", _store.Current.Ui.Visualizer.Host);
+    }
+
+    [Fact]
+    public void A_typed_value_may_be_emptied_where_that_means_something()
+    {
+        var model = Open(Model(), "UI", "MilkDrop program");
+
+        Assert.Null(model.SetText(@"C:\Tools\clims-milk"));
+        Assert.Null(model.SetText(""));
+        Assert.Equal("", _store.Current.Ui.Visualizer.MilkProgram);
+        Assert.False(model.RestartNeeded);
     }
 
     [Theory]

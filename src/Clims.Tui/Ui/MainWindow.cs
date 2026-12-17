@@ -1,6 +1,7 @@
 using Clims.Tui.Settings;
 using Clims.Catalog;
 using Clims.Info;
+using Clims.Lms;
 using Clims.Tui.Data;
 using Clims.Visualizer;
 using Clims.Waveform;
@@ -44,6 +45,9 @@ public sealed class MainWindow : Window
     private readonly OnlineTab _online;
     private readonly WaveformService? _waves;
     private readonly VismuxClient? _live;
+    private readonly string? _connectedUrl;
+    private readonly Func<string?>? _playerId;
+    private bool _awaitingLive;
     private readonly bool _waveformEnabled;
     private readonly LyricsFeed? _lyrics;
     private string _waveSignature = "";
@@ -86,8 +90,11 @@ public sealed class MainWindow : Window
         string? connectedUrl = null,
         OnlineSource? online = null,
         Func<PlayHistoryStore?>? history = null,
-        InfoService? musicInfo = null)
+        InfoService? musicInfo = null,
+        PlayerLocator? playerLocator = null)
     {
+        _connectedUrl = connectedUrl;
+        _playerId = online?.PlayerId;
         _history = history;
         _userSettings = settings;
         _waveformEnabled = waveformEnabled;
@@ -131,12 +138,14 @@ public sealed class MainWindow : Window
 
         _footer = new FooterView(player, _waves) { X = 0, Y = Pos.AnchorEnd(FooterView.Rows), Width = Dim.Fill(), Height = FooterView.Rows, WaveformStyle = waveformStyle, ShowVersion = settings?.Current.Ui.ShowVersion ?? true };
         _footer.SpectrumStyle = settings?.Current.Ui.Visualizer.Style ?? SpectrumStyle.Bars;
-        if (settings?.Current.Ui.Visualizer is { Host.Length: > 0 } visualizer)
+        if (settings?.Current.Ui.Visualizer is { LiveFeed: true } visualizer)
         {
-            // Needs vismux on the player. With a live feed the spectrum is what the footer shows to begin with (F8 switches).
-            _live = new VismuxClient(visualizer.Host, visualizer.Port, CrashLog.Info);
+            // Needs vismux on the player. Once it answers, the footer goes to the spectrum (see OnTick); without it nothing changes.
+            _live = visualizer.Host.Length > 0 ? new VismuxClient(visualizer.Host, visualizer.Port, CrashLog.Info)
+                : playerLocator is not null ? new VismuxClient(playerLocator.LocateAsync, visualizer.Port, CrashLog.Info)
+                : null;
             _footer.Live = _live;
-            _footer.ShowSpectrum = true;
+            _awaitingLive = _live is not null;
         }
 
         // The full-screen view draws its own copy of the waveform or spectrum (it has its own feed: reading the live one empties it).
@@ -809,6 +818,15 @@ public sealed class MainWindow : Window
 
     private bool OnTick()
     {
+        if (_awaitingLive && _live is { IsFound: true })
+        {
+            // The live feed is there: the spectrum is what to show, unless the user chose already (F8, F9).
+            _awaitingLive = false;
+            _footer.ShowSpectrum = true;
+            _footer.SetNeedsDraw();
+            SyncVisualizer();
+        }
+
         var now = DateTime.UtcNow;
         // Sixel support is detected asynchronously a moment after startup; repaint covers once it is known.
         if (!_sixelSeen && SixelCovers.Available)
@@ -1257,6 +1275,7 @@ public sealed class MainWindow : Window
                 else if (key == Key.F8)
                 {
                     // Waveform or spectrum in the footer. For this session only.
+                    _awaitingLive = false;
                     _footer.ShowSpectrum = !_footer.ShowSpectrum;
                     _footer.SetNeedsDraw();
                     SyncVisualizer();
@@ -1264,6 +1283,7 @@ public sealed class MainWindow : Window
                 else if (key == Key.F9)
                 {
                     // The next spectrum style (and the spectrum itself, if the waveform was showing).
+                    _awaitingLive = false;
                     _footer.ShowSpectrum = true;
                     _footer.NextSpectrumStyle();
                     SyncVisualizer();
@@ -1293,7 +1313,7 @@ public sealed class MainWindow : Window
 
     private void OpenMilk()
     {
-        if (MilkLauncher.Open(_userSettings?.Current.Ui.Visualizer ?? new VisualizerSettings(), text => _app.Invoke(() => MilkNotice(text))) is { } message)
+        if (MilkLauncher.Open(_userSettings?.Current.Ui.Visualizer ?? new VisualizerSettings(), _connectedUrl, _playerId?.Invoke(), text => _app.Invoke(() => MilkNotice(text))) is { } message)
         {
             MilkNotice(message);
         }
