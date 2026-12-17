@@ -25,9 +25,11 @@ if (options.Version)
 }
 
 ProgramNote.Write(MilkPaths.Program, Environment.ProcessPath);
-if (options.Host is null)
+if (options.Host is null && (options.Server is null || !options.LiveFeed))
 {
-    Console.WriteLine("No player to listen to: set the live feed in cLiMS (Settings → UI → Visualizer) or pass --host. Running without sound.");
+    Console.WriteLine(options.LiveFeed
+        ? "No player to listen to: connect cLiMS to a server once, or pass --lms or --host. Running without sound."
+        : "The live feed is off in cLiMS (Settings → UI → Visualizer). Running without sound.");
 }
 
 PresetFailures.Log = message => Console.WriteLine("Preset skipped: " + message);

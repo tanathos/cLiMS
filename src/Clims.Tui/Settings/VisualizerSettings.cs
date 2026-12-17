@@ -5,7 +5,10 @@ namespace Clims.Tui.Settings;
 /// <summary>The "UI.Visualizer" node: the live spectrum fed by vismux on the player.</summary>
 public sealed record VisualizerSettings
 {
-    /// <summary>Address of the player running vismux (next to Squeezelite started with <c>-v</c>). Empty: no live spectrum.</summary>
+    /// <summary>True: the live spectrum, when vismux runs on the player (next to Squeezelite started with <c>-v</c>).</summary>
+    public bool LiveFeed { get; init; } = true;
+
+    /// <summary>Address to look for vismux at, for networks where the server does not know the real one. Empty: where the server says the player is.</summary>
     public string Host { get; init; } = "";
 
     /// <summary>The spectrum style at start-up. F9 or a click on the spectrum switches it for the session.</summary>

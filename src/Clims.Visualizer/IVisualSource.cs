@@ -8,6 +8,9 @@ public interface IVisualSource
 
     VisualState State { get; }
 
+    /// <summary>True once the source answered, also while the player is paused; false again when it stops answering.</summary>
+    bool IsFound { get; }
+
     /// <summary>
     /// Fills <paramref name="bands"/> (length <see cref="Bands"/>, each 0 to 1) with the loudest value of each band since the
     /// last call, so a beat between two repaints is not lost. False, leaving the array alone, unless <see cref="State"/> is

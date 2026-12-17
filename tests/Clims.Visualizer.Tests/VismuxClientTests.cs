@@ -37,5 +37,25 @@ public class VismuxClientTests
 
         // The subscription's answer names the player, for asking LMS what it plays.
         Assert.Equal("b8:27:eb:a9:77:8f", client.PlayerMac);
+        Assert.True(client.IsFound);
+        Assert.Equal("127.0.0.1", client.Host);
+    }
+
+    [Fact]
+    public async Task The_address_is_asked_for_again_until_the_player_is_known()
+    {
+        using var source = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)source.Client.LocalEndPoint!).Port;
+        var asked = 0;
+        var log = new List<string>();
+        using var client = new VismuxClient(_ => Task.FromResult(++asked == 1 ? null : "127.0.0.1"), port, line => { lock (log) { log.Add(line); } });
+
+        await source.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(8)); // the second try comes after 3 s
+        Assert.Equal(2, asked);
+        Assert.False(client.IsFound); // asked, but nothing answered yet
+        lock (log)
+        {
+            Assert.Equal(2, log.Count); // not known yet, then looking for it
+        }
     }
 }

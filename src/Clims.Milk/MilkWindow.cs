@@ -1,3 +1,4 @@
+using Clims.Lms;
 using Clims.Visualizer;
 using ImGuiNET;
 using Silk.NET.Input;
@@ -27,6 +28,7 @@ internal sealed class MilkWindow : IDisposable
     private PresetList? _presets;
     private PresetDownload? _download;
     private PresetOffer? _offer;
+    private readonly LmsClient? _locatorClient;
     private MiniWindow? _mini;
     private GL? _gl;
     private nint _pm;
@@ -55,6 +57,15 @@ internal sealed class MilkWindow : IDisposable
         if (options.Host is { } host)
         {
             _feed = new VismuxClient(host, options.Port, Console.WriteLine);
+        }
+        else if (options is { LiveFeed: true, Server: { } lms })
+        {
+            _locatorClient = lms.CreateClient();
+            _feed = new VismuxClient(new PlayerLocator(_locatorClient.Server, lms.Url, () => lms.PlayerId).LocateAsync, options.Port, Console.WriteLine);
+        }
+
+        if (_feed is not null)
+        {
             _feed.SamplesReceived += _samples.Add;
         }
 
@@ -372,12 +383,12 @@ internal sealed class MilkWindow : IDisposable
         }
 
         _titleAt = DateTime.UtcNow;
-        var status = _feed is null ? "no player set (--host)"
+        var status = _feed is null ? "no live feed"
             : _feed.State switch
             {
                 VisualState.Live => "",
                 VisualState.Paused => "paused",
-                _ => $"waiting for {_options.Host}",
+                _ => $"waiting for vismux on {_feed.Host ?? "the player"}",
             };
         var title = string.Join("  ·  ", new[] { _preset, _locked ? "held" : "", status, "clims-milk" }.Where(s => s.Length > 0));
         if (title != _window.Title)
@@ -452,6 +463,7 @@ internal sealed class MilkWindow : IDisposable
         _download?.Dispose();
         _watcher?.Dispose();
         _feed?.Dispose();
+        _locatorClient?.Dispose();
         _window.Dispose();
     }
 }

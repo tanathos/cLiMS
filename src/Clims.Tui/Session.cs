@@ -102,6 +102,7 @@ public sealed class Session : IDisposable
         Player = _lmsPlayer;
         _lmsPlayer.Changed += LogTrackStart;
         _logger = new PlayLogger(_lmsPlayer, () => _history, () => service.Current);
+        PlayerLocator = new PlayerLocator(lms.Server, uri, () => _lmsPlayer.PlayerId);
         Online = new OnlineSource(new OnlineApi(lms.Rpc), () => _lmsPlayer.PlayerId);
     }
 
@@ -133,6 +134,9 @@ public sealed class Session : IDisposable
 
     /// <summary>Artist and album information from the web (the Info entry of the album menu), or null in demo mode.</summary>
     public InfoService? Info { get; }
+
+    /// <summary>Finds the address of the player in use, for the live feed; null in demo mode.</summary>
+    public PlayerLocator? PlayerLocator { get; }
 
     /// <summary>The server's radios and apps (Spotty, TIDAL…), or null in demo mode.</summary>
     public OnlineSource? Online { get; }

@@ -6,15 +6,17 @@ using Clims.Tui.Settings;
 namespace Clims.Tui.Ui;
 
 /// <summary>
-/// Opens clims-milk, the MilkDrop visualizer, or brings its window to the front when it is already open. It runs on its own: it
-/// reads the player from the same settings file, and stays open when cLiMS quits.
+/// Opens clims-milk, the MilkDrop visualizer, or brings its window to the front when it is already open. It runs on its own,
+/// with the same settings file, and stays open when cLiMS quits.
 /// </summary>
 public static class MilkLauncher
 {
     /// <summary>Opens the visualizer; returns what to tell the user, or null when there is nothing to say.</summary>
-    /// <param name="settings">Where the program is, how it opens, and the player it listens to.</param>
+    /// <param name="settings">Where the program is, how it opens, and whether there is a live feed.</param>
+    /// <param name="server">The address of the server cLiMS is connected to; null in demo mode.</param>
+    /// <param name="player">The id of the player it controls, when known.</param>
     /// <param name="failed">Called later, from another thread, when the program ended with an error.</param>
-    public static string? Open(VisualizerSettings settings, Action<string> failed)
+    public static string? Open(VisualizerSettings settings, string? server, string? player, Action<string> failed)
     {
         try
         {
@@ -33,9 +35,9 @@ public static class MilkLauncher
                 return "The MilkDrop visualizer needs a screen: it cannot open over a remote (SSH) connection";
             }
 
-            if (settings.Host.Length == 0)
+            if (!settings.LiveFeed)
             {
-                return "The MilkDrop visualizer needs the live feed: Settings → UI → Visualizer → Live feed: player address";
+                return "The MilkDrop visualizer needs the live feed: Settings → UI → Visualizer → Live feed";
             }
 
             if (MilkProgram.Find(settings.MilkProgram, AppContext.BaseDirectory, CatalogPaths.DataFolder) is not { } program)
@@ -45,7 +47,7 @@ public static class MilkLauncher
                     : "clims-milk not found: download it from github.com/tanathos/cLiMS/releases and run it once";
             }
 
-            Start(program, Arguments(settings.MilkWindow), failed);
+            Start(program, Arguments(settings.MilkWindow, server, player), failed);
             return null;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -55,12 +57,18 @@ public static class MilkLauncher
         }
     }
 
-    public static string[] Arguments(MilkWindowMode mode) => mode switch
+    public static string[] Arguments(MilkWindowMode mode, string? server, string? player)
     {
-        MilkWindowMode.Mini => ["--mini"],
-        MilkWindowMode.FullScreen => ["--fullscreen"],
-        _ => [],
-    };
+        string[] window = mode switch
+        {
+            MilkWindowMode.Mini => ["--mini"],
+            MilkWindowMode.FullScreen => ["--fullscreen"],
+            _ => [],
+        };
+        string[] lms = string.IsNullOrEmpty(server) ? [] : ["--lms", server];
+        string[] id = string.IsNullOrEmpty(player) ? [] : ["--player", player];
+        return [.. window, .. lms, .. id];
+    }
 
     /// <summary>Whether a window opened from here would be seen: not in an SSH session, or on Linux without a display.</summary>
     public static bool HasScreen(Func<string, string?> variable)

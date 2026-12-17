@@ -645,9 +645,7 @@ public sealed class LmsPlayerController : IPlayerController, IDisposable
     private async Task<bool> FindPlayerAsync(CancellationToken ct)
     {
         var players = await _client.Server.GetPlayersAsync(ct).ConfigureAwait(false);
-        var pick = players.FirstOrDefault(p => p.IsConnected && p.IsHardwarePlayer)
-            ?? players.FirstOrDefault(p => p.IsConnected)
-            ?? players.FirstOrDefault();
+        var pick = PlayerLocator.Pick(players);
         if (pick is null)
         {
             lock (_gate)
