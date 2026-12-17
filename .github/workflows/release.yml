@@ -76,8 +76,38 @@ jobs:
             clims-*.zip
             clims-*.tar.gz
 
+  publish-milk:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish
+        shell: bash
+        run: |
+          # The native libraries stay next to the program: Silk.NET does not find GLFW inside a single file.
+          dotnet publish src/Clims.Milk -c Release -r win-x64 --self-contained -p:EnableCompressionInSingleFile=true -p:PublishSingleFile=true -o publish
+      - name: Add projectM, GLFW and their licences (pinned, checksum-checked)
+        shell: pwsh
+        run: ./src/Clims.Milk/setup.ps1 -Bundle publish
+      - name: Package
+        shell: bash
+        run: |
+          name="clims-milk-${GITHUB_REF_NAME}-win-x64"
+          mkdir "$name"
+          cp -r publish/clims-milk.exe publish/glfw3.dll publish/cimgui.dll publish/native publish/licenses "$name/"
+          cp LICENSE src/Clims.Milk/THIRD-PARTY.md CHANGELOG.md README.md "$name/"
+          "$name/clims-milk.exe" --version # fails when projectM does not load
+          7z a "$name.zip" "$name" > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-milk-win-x64
+          path: clims-milk-*.zip
+
   release:
-    needs: publish
+    needs: [publish, publish-milk]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

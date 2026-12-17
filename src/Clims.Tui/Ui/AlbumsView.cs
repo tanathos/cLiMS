@@ -411,9 +411,10 @@ public sealed partial class AlbumsView : PaintView
             var attr = selected ? (HasFocus ? Theme.Selected : Theme.SelectedDim) : Theme.Normal;
             var dur = Fmt(track.Duration);
             var cellW = colW - 2;
-            var number = track.Number > 0 ? track.Number.ToString() : string.Empty;
+            var number = $"{(track.Number > 0 ? track.Number : (int?)null),2} ";
             FillRow(y, x, x + cellW, attr);
-            Put(x, y, $"{number,2} {Clip(track.Title, cellW - dur.Length - 5)}", attr);
+            Put(x, y, number, new Attribute(Theme.TrackNumber(attr.Background), attr.Background));
+            Put(x + number.Length, y, Clip(track.Title, cellW - dur.Length - 5), attr);
             Put(x + cellW - dur.Length, y, dur, selected ? attr : new Attribute(Theme.FgDim, Theme.Bg));
         }
     }

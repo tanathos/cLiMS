@@ -38,6 +38,19 @@ public sealed class VismuxClient : IVisualSource, IDisposable
         _run = Task.Run(() => RunAsync(_stop.Token));
     }
 
+    /// <summary>
+    /// The new samples of each delta datagram while the player plays: interleaved channels (Squeezelite: stereo, LRLR) and the
+    /// sample rate. Raised on the receive thread, as they arrive; full frames (a resync of the whole ring) are not new sound and
+    /// are left out. For a visualizer that does its own analysis (MilkDrop).
+    /// </summary>
+    public event Action<short[], int>? SamplesReceived;
+
+    /// <summary>
+    /// The MAC address of the player the samples come from, as vismux names it when it accepts the subscription (the LMS player
+    /// id); null until then. Lets a visualizer ask LMS what that very player is playing.
+    /// </summary>
+    public string? PlayerMac { get; private set; }
+
     public int Bands => LiveSpectrum.Bands;
 
     public VisualState State
@@ -205,6 +218,12 @@ public sealed class VismuxClient : IVisualSource, IDisposable
                     continue; // ICMP "port unreachable" from an earlier send: vismux is not there (yet)
                 }
 
+                if (VismuxProtocol.TryParseSubAck(result.Buffer) is { Length: > 0 } mac)
+                {
+                    PlayerMac = mac;
+                    continue;
+                }
+
                 if (!VismuxProtocol.TryParseData(result.Buffer, out var frame) || frame is null)
                 {
                     continue;
@@ -216,6 +235,11 @@ public sealed class VismuxClient : IVisualSource, IDisposable
                 }
 
                 ring.Apply(frame);
+                if (frame is { IsFull: false, Running: true, Samples.Length: > 0 })
+                {
+                    SamplesReceived?.Invoke(frame.Samples, (int)frame.Rate);
+                }
+
                 Interlocked.Exchange(ref _lastFrameTicks, Stopwatch.GetTimestamp());
                 _lastRunning = frame.Running;
                 _heard = true;

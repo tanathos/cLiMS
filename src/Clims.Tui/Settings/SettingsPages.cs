@@ -13,6 +13,7 @@ public static class SettingsPages
     private static readonly GridBackdrop[] Backdrops = [GridBackdrop.Pixellated, GridBackdrop.Tint];
     private static readonly WaveformStyle[] Waveforms = [WaveformStyle.Blocks, WaveformStyle.Braille, WaveformStyle.Sixel];
     private static readonly SpectrumStyle[] SpectrumStyles = Enum.GetValues<SpectrumStyle>();
+    private static readonly MilkWindowMode[] MilkWindows = Enum.GetValues<MilkWindowMode>();
     private static readonly StartupView[] Views = [StartupView.Library, StartupView.Recent, StartupView.Queue, StartupView.Genres, StartupView.Search];
 
     /// <param name="settings">The settings as they are now.</param>
@@ -93,6 +94,8 @@ public static class SettingsPages
         SettingItems.Toggle("Beat flash", s => s.Ui.Visualizer.BeatPulse, (s, v) => s with { Ui = s.Ui with { Visualizer = s.Ui.Visualizer with { BeatPulse = v } } }, "with the live feed, the spectrum bars rest dimmer and flash brighter on the drum hits"),
         SettingItems.Toggle("Visualizer in full screen", s => s.Ui.Visualizer.FullScreen, (s, v) => s with { Ui = s.Ui with { Visualizer = s.Ui.Visualizer with { FullScreen = v } } }, "the waveform or spectrum above the progress bars of the full-screen album view, under the lyrics"),
         SettingItems.Text("Live feed: player address", s => s.Ui.Visualizer.Host, (s, v) => s with { Ui = s.Ui with { Visualizer = s.Ui.Visualizer with { Host = v.Trim() } } }, "address of the player running vismux (Squeezelite -v); empty: off. Replaces the waveform while it plays", restart: true, allowEmpty: true),
+        SettingItems.Choice("MilkDrop window", s => s.Ui.Visualizer.MilkWindow, (s, v) => s with { Ui = s.Ui with { Visualizer = s.Ui.Visualizer with { MilkWindow = v } } }, MilkWindows, "how Alt+V opens the MilkDrop visualizer (clims-milk): a window, a small one on top of the others, or full screen"),
+        SettingItems.Text("MilkDrop program", s => s.Ui.Visualizer.MilkProgram, (s, v) => s with { Ui = s.Ui with { Visualizer = s.Ui.Visualizer with { MilkProgram = v.Trim() } } }, "path of clims-milk or its folder; empty: next to cLiMS, else where it last ran from", allowEmpty: true),
     ];
 
     private static List<SettingItem> ThemeRows(UserSettings settings)

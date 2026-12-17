@@ -76,6 +76,9 @@ public static class Theme
     /// <summary>What a key of a key legend does: dimmer than the key.</summary>
     public static Attribute LegendLabel(Color back) => new(Mix(Fg, back, 0.5), back);
 
+    /// <summary>The number before a track's title: half as strong as the title, on whatever is behind it.</summary>
+    public static Color TrackNumber(Color back) => Mix(Fg, back, 0.5);
+
     public static Attribute Selected => new(Fg, BgSelected);
 
     public static Attribute SelectedDim => new(Fg, BgSelectedDim);

@@ -188,23 +188,37 @@ public sealed class SettingsModelTests : IDisposable
         var model = Model(null, "http://nas/");
         model.SetPage(0);
 
-        model.BeginEdit();
-        Assert.True(model.Editing);
-        Assert.Equal("nas", model.Buffer);
-        for (var i = 0; i < 3; i++)
-        {
-            model.Backspace();
-        }
+        var asked = 0;
+        model.EditRequested += () => asked++;
 
-        model.CommitEdit();
-        Assert.True(model.Editing);
+        model.BeginEdit();
+        Assert.Equal(1, asked);
+        Assert.Equal("nas", model.EditableText);
+        Assert.NotNull(model.SetText("  "));
         Assert.Equal("nas", _store.Current.Servers[0].Name);
 
-        model.Type("Home NAS");
-        model.CommitEdit();
-        Assert.False(model.Editing);
+        Assert.Null(model.SetText("Home NAS"));
         Assert.Equal("Home NAS", _store.Current.Servers[0].Name);
     }
+
+    [Fact]
+    public void A_typed_address_may_be_emptied_and_asks_for_a_restart_only_when_it_changed()
+    {
+        var model = Open(Model(), "UI", "Live feed: player address");
+
+        Assert.Null(model.SetText(""));
+        Assert.False(model.RestartNeeded);
+        Assert.Null(model.SetText("192.168.1.20"));
+        Assert.True(model.RestartNeeded);
+        Assert.Equal("192.168.1.20", _store.Current.Ui.Visualizer.Host);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Music\clims-milk", 10, "…lims-milk")] // a path keeps its end
+    [InlineData("my long theme", 10, "my long t…")]
+    [InlineData("short", 10, "short")]
+    public void A_long_typed_value_is_cut_to_its_column(string value, int room, string expected) =>
+        Assert.Equal(expected, SettingsOverlay.ClipTyped(value, room));
 
     [Fact]
     public void Enter_on_a_server_asks_to_connect_to_it_and_on_the_last_row_to_add_one()

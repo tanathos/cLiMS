@@ -180,6 +180,12 @@ public sealed class MainWindow : Window
             };
             _settings.CloseRequested += ToggleSettings;
             _settings.PickColor = (name, colour) => ColorDialog.Show(_app, name, colour);
+            _settings.DialogClosed += () =>
+            {
+                _tabTitle = ""; // the dialog put its own title on the terminal
+                UpdateTabTitle();
+            };
+            _settings.AskText = (name, text, hint, accept) => TextDialog.Show(_app, name, text, hint, accept);
         }
 
         // The album view covers the whole screen.
@@ -877,8 +883,8 @@ public sealed class MainWindow : Window
             return;
         }
 
-        // The colour picker dialog is modal and takes its own keys.
-        if (_settings?.PickerOpen == true)
+        // The dialogs of the settings page (colour picker, input box) are modal and take their own keys.
+        if (_settings?.DialogOpen == true)
         {
             return;
         }
@@ -902,6 +908,14 @@ public sealed class MainWindow : Window
                 if (!OnRadio) { _player.Previous(); }
             }
 
+            key.Handled = true;
+            return;
+        }
+
+        // The MilkDrop visualizer, a program of its own, from everywhere too.
+        if (key == Key.V.WithAlt)
+        {
+            OpenMilk();
             key.Handled = true;
             return;
         }
@@ -1275,6 +1289,25 @@ public sealed class MainWindow : Window
         }
 
         key.Handled = true;
+    }
+
+    private void OpenMilk()
+    {
+        if (MilkLauncher.Open(_userSettings?.Current.Ui.Visualizer ?? new VisualizerSettings(), text => _app.Invoke(() => MilkNotice(text))) is { } message)
+        {
+            MilkNotice(message);
+        }
+        else if (_messages.Choices.Count == 0)
+        {
+            _messages.ClearMessage(); // such as what was missing at the last try
+        }
+    }
+
+    /// <summary>The full-screen view covers the message line: it closes, so the message is seen.</summary>
+    private void MilkNotice(string text)
+    {
+        CloseInfo();
+        Notice(text);
     }
 
     private void OpenInfo()

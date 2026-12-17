@@ -3,8 +3,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-16
+
+> **Thank you, projectM!** The new MilkDrop visualizer is powered by [projectM](https://github.com/projectM-visualizer/projectm), the open-source reimplementation of MilkDrop. A big thank you to its maintainers and contributors, who made it possible: visit [their repository](https://github.com/projectM-visualizer/projectm) and give it a star.
+
 ### Added
 
+- **MilkDrop visualizer (`clims-milk`, new program):** MilkDrop presets in a window, driven live by the player through vismux, drawn by [projectM](https://github.com/projectM-visualizer/projectm) (the open-source MilkDrop engine, through its C API). It uses the player set in cLiMS. For Windows it is a download of its own, `clims-milk-v0.9.6-win-x64.zip`, with projectM inside: unpack it and run `clims-milk.exe`. At the first start it offers to download about 9,800 presets (36 MB) into `%LOCALAPPDATA%\cLiMS\milk`. Keys: next and previous preset, hold, full screen, screenshot, and `L` for a searchable list of every preset over the dimmed picture (type words of the name or folder; Enter plays, a click tries one and keeps the list open). A preset picked there is held; `R` goes back to the random carousel. `S` saves the playing preset as a favorite (or removes it) and `K` opens the list of the favorites. When a track starts, a card fades in at the bottom left for 8 seconds with its cover, artist, title and album with year (asked from LMS for the player vismux names); the preset name shows the same way at the bottom right, and `I` shows both again. `M` turns the window into a small frameless one that stays on top, picture-in-picture style: drag it to a corner or an edge (it snaps), resize it with the wheel, `M` to go back. Its place is remembered, and `--mini` starts with it. See *MilkDrop visualizer* in the README.
+- **`Alt+V` opens the MilkDrop visualizer** from anywhere in cLiMS, or brings its window to the front. `clims-milk` is found next to cLiMS or where it last ran from. Settings → UI → Visualizer: *MilkDrop window* (`UI.Visualizer.MilkWindow`: `Normal`, `Mini` or `FullScreen`) and *MilkDrop program* (`UI.Visualizer.MilkProgram`, its path).
+- **Live feed for other programs:** `VismuxClient.SamplesReceived` hands out the raw samples of each datagram, for visualizers that do their own analysis.
 - **Composers:** the full-screen view shows the composers of the playing track, under its name, when the files name any. The sync now reads them and keeps them in the index. An index made before has none until it is synced again (`F5`).
 - **Covers in the Online tab:** lists of albums, tracks, playlists, artists or stations of a plugin (SpotOn, Spotty, TIDAL, radio directories…) show a small cover on each line, with the second line the plugin gives (an album's artist, a track's artist and album, a playlist's owner) above the title, and an album's year after its title. Covers are fetched through the server's image proxy at 100 px and kept in memory only, never on disk; menus keep one line per item. The second line costs one more request per page, sent only for pages with something playable.
 - **Next track in the full-screen view:** in the last 15 seconds of a track, the next one in the queue (number and title) appears after its name, behind an arrow, fading in from 10 % of the text colour to full, one step a second. On by default; Settings → UI → Views → *Next track in full screen* (`UI.NextTrackNotice`) turns it off.
@@ -15,14 +22,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Changed
 
 - **Several artists:** an album or track with more than one artist now shows all of them (*Bell Witch, Aerial Ruin*) instead of only the first: album lists and covers, the player, the full-screen view, queue, search and the Played tab. Searching for any of them in the synced library finds it. The Album Artist list of the Library lists a shared album under each of its artists, each name in the player and the album lists is a link of its own, and *Info* looks up every album artist (up to four). A saved library made before is offered a resync when the app starts.
+- **Track numbers** in the album lists (Library, Recently added and Random albums, list and grid) are drawn at half strength, so the titles stand out.
+- **Settings, typed values** (names, addresses, paths, colours) open an input box, with a cursor, selection and paste, instead of being typed into the row. A long value no longer pushes the description aside: it is cut to its column.
 - **Key legends:** every legend (footer, tabs, settings, dialogs, full-screen view, connect screen and the `?` help) draws its keys in the accent colour and what they do dimmed.
 - **Footer key legend:** keys and descriptions are drawn in two shades, `F5` and `F6` are left out (both stay in the `?` help), and `?` comes last, with the label *help*.
-
 - **Full-screen view key:** `Ctrl+Enter` or `F12` opens the full-screen album view, instead of `Ctrl+F`, which now belongs to the filters. `F12` is for terminals that send `Ctrl+Enter` as a plain `Enter`.
 - **Format in the full-screen view:** a disc (`◉`) marks lossless files (FLAC, WAV, ALAC…) and a note (`♪`) lossy ones (MP3, AAC, OGG…), instead of a filled or hollow diamond.
+- New README screenshots: the MilkDrop visualizer (cards, presets, list, mini window), the Library by composer, *Play similar*, the mosaic of played albums, the Online covers, the next track in full screen and the settings' input box. Library, search, UI settings and help are new pictures too.
 
 ### Fixed
 
+- **Colour picker:** `Esc` closes it without changing the colour, as it was meant to; it did nothing.
+- **Terminal title:** it goes back to the playing track after a dialog of the settings is closed; it kept the name of the dialog.
+- **Help (`?`):** `F6` names the Composer view too, and the keys of the tabs and of next / previous track no longer run into their descriptions.
+- **Settings:** changing *Live feed: player address* says that it takes effect at the next start, as its ↻ mark promises.
 - **Numeric keypad:** its `Enter` works like the main `Enter` everywhere, and its digits and `+` `-` `*` `/` `.` type and act like the main keys (volume, search fields). Terminals that speak the kitty keyboard protocol report the keypad keys apart, and the app ignored them.
 - **`Ctrl+F` in the Library and Genres tabs** opens the filter of the left column or of the active genre column again, as documented; it used to open the full-screen view instead.
 - **Played → Genres, plays of a genre:** the mouse wheel scrolls the list of plays as soon as the pointer is over it, and as far as the list goes; it used to stay stuck on the selected play, so nothing scrolled until a play was clicked, and then only while that play stayed in sight.

@@ -19,4 +19,10 @@ public sealed record VisualizerSettings
 
     /// <summary>The port vismux listens on.</summary>
     public int Port { get; init; } = 23483;
+
+    /// <summary>How Alt+V opens the MilkDrop visualizer (clims-milk).</summary>
+    public MilkWindowMode MilkWindow { get; init; }
+
+    /// <summary>Where clims-milk is (the program or its folder). Empty: it is looked for.</summary>
+    public string MilkProgram { get; init; } = "";
 }

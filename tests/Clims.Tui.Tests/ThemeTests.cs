@@ -214,16 +214,10 @@ public sealed class ThemeTests : IDisposable
         model.SetColor(Theme.Rgb(255, 136, 0));
 
         model.MoveTo(model.Items.Select(i => i.Label).ToList().IndexOf("Save theme as…"));
-        model.BeginEdit();
-        model.Type("Nord");
-        model.CommitEdit();
-        Assert.True(model.Editing);
+        Assert.NotNull(model.SetText("Nord"));
         Assert.Empty(store.Current.Ui.Theme.Saved);
-        model.CancelEdit();
 
-        model.BeginEdit();
-        model.Type("Mine");
-        model.CommitEdit();
+        Assert.Null(model.SetText("Mine"));
         Assert.Equal("Mine", store.Current.Ui.Theme.Name);
         Assert.Empty(store.Current.Ui.Theme.Colors);
 
@@ -251,21 +245,10 @@ public sealed class ThemeTests : IDisposable
         Assert.Equal(Themes.All[1].Name, store.Current.Ui.Theme.Name);
 
         model.MoveTo(model.Items.Select(i => i.Label).ToList().IndexOf("Accent"));
-        model.BeginEdit();
-        model.Type("zzz");
-        model.CommitEdit();
-        Assert.True(model.Editing);
+        Assert.NotNull(model.SetText("zzz"));
         Assert.Empty(store.Current.Ui.Theme.Colors);
-        model.CancelEdit();
 
-        model.BeginEdit();
-        for (var i = 0; i < 7; i++)
-        {
-            model.Backspace();
-        }
-
-        model.Type("#FF8800");
-        model.CommitEdit();
+        Assert.Null(model.SetText("#FF8800"));
         Assert.Equal("#FF8800", store.Current.Ui.Theme.Override(ThemeSlot.Accent));
 
         model.MoveTo(model.Items.Select(i => i.Label).ToList().IndexOf("Reset colour changes"));

@@ -351,19 +351,21 @@ public sealed partial class AlbumsView
             var x = textX + col * colW;
             var cellW = colW - 2;
             var track = tracks[t];
-            var number = track.Number > 0 ? track.Number.ToString() : string.Empty;
+            var number = $"{(track.Number > 0 ? track.Number : (int?)null),2} ";
             var duration = Fmt(track.Duration);
-            var line = $"{number,2} {Clip(track.Title, cellW - duration.Length - 5)}";
+            var name = Clip(track.Title, cellW - duration.Length - 5);
             if (TracksActive && t == _selTrack)
             {
                 var attr = HasFocus ? Theme.Selected : Theme.SelectedDim;
                 FillRow(y, x, x + cellW, attr);
-                Put(x, y, line, attr);
+                Put(x, y, number, new Attribute(Theme.TrackNumber(attr.Background), attr.Background));
+                Put(x + number.Length, y, name, attr);
                 Put(x + cellW - duration.Length, y, duration, attr);
             }
             else
             {
-                PutBack(x, y, line, Theme.Fg);
+                PutBack(x, y, number, Theme.TrackNumber(BackAt(x, y)));
+                PutBack(x + number.Length, y, name, Theme.Fg);
                 PutBack(x + cellW - duration.Length, y, duration, Theme.FgDim);
             }
         }
