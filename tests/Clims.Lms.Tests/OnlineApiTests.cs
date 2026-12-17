@@ -44,6 +44,40 @@ public class OnlineApiTests
     }
 
     [Fact]
+    public async Task A_page_with_something_playable_takes_the_second_line_of_each_item_from_the_menu_form_of_the_same_page()
+    {
+        var (api, handler) = Api(r => r.Text.EndsWith("menu:1")
+            ? """{"count":3,"item_loop":[{"text":"Astral Weeks\nVan Morrison (1968)","params":{"item_id":"1.0"}},{"text":"Astral","params":{"item_id":"1.1"}},{"text":"Astralplane\nBlues Pills • Live (Remastered 2019)","params":{"item_id":"1.2"}}]}"""
+            : """{"count":3,"loop_loop":[{"id":"1.0","name":"Astral Weeks","type":"playlist","image":"/imageproxy/a/image.png","isaudio":1,"hasitems":1},{"id":"1.1","name":"Astral","isaudio":1,"hasitems":1},{"id":"1.2","name":"Astralplane - Blues Pills","title":"Astralplane","icon":"https://cdn/b","isaudio":1}]}""");
+
+        var listing = await api.BrowseAsync(Mac, "spoton", "1", "astral", 0, 50);
+
+        Assert.Equal(new[] { "spoton items 0 50 item_id:1 search:astral", "spoton items 0 50 item_id:1 search:astral menu:1" }, handler.Requests.Select(r => r.Text));
+        Assert.Equal(("Astral Weeks", "/imageproxy/a/image.png"), (listing.Items[0].DisplayTitle, listing.Items[0].Image));
+        // The year the plugin adds to the second line belongs to the album: it is taken off the artist.
+        Assert.Equal(("Van Morrison", (int?)1968), (listing.Items[0].Subtitle, listing.Items[0].Year));
+        Assert.Equal(("Astral", (string?)null, (int?)null), (listing.Items[1].DisplayTitle, listing.Items[1].Subtitle, listing.Items[1].Year));
+        Assert.Equal(("Astralplane", "Astralplane - Blues Pills", "https://cdn/b"), (listing.Items[2].DisplayTitle, listing.Items[2].Name, listing.Items[2].Image));
+        // Only a bare year in brackets: other brackets stay.
+        Assert.Equal(("Blues Pills • Live (Remastered 2019)", (int?)null), (listing.Items[2].Subtitle, listing.Items[2].Year));
+    }
+
+    [Fact]
+    public async Task A_menu_without_anything_playable_is_asked_once_and_a_failed_second_request_keeps_the_page()
+    {
+        var (menu, menuHandler) = Api(_ => """{"count":1,"loop_loop":[{"id":"0","name":"Home","image":"plugins/x/home.png","hasitems":1}]}""");
+        await menu.BrowseAsync(Mac, "spoton", null, null, 0, 10);
+        Assert.Single(menuHandler.Requests);
+
+        var handler = new FakeHandler(r => r.Text.EndsWith("menu:1")
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)
+            : FakeHandler.Result("""{"count":1,"loop_loop":[{"id":"1.0","name":"Astral Weeks","isaudio":1,"hasitems":1}]}"""));
+        IOnlineApi second = new OnlineApi(TestClient.Create(handler).Rpc);
+        var listing = await second.BrowseAsync(Mac, "spoton", "1", null, 0, 10);
+        Assert.Equal("Astral Weeks", listing.Items.Single().DisplayTitle);
+    }
+
+    [Fact]
     public async Task The_top_of_an_app_has_no_item_and_a_search_sends_its_text()
     {
         var (api, handler) = Api(_ => """{"count":0}""");

@@ -20,6 +20,11 @@ internal sealed class LibraryApi : ILibraryApi
             command.Add($"genre_id:{genre}");
         }
 
+        if (query?.Role is { } role)
+        {
+            command.Add($"role_id:{role}");
+        }
+
         AddSearch(command, query?.Search);
         var r = await Read(command, ct).ConfigureAwait(false);
         return new Page<Artist>(r.GetLoop("artists_loop").Select(Artist.From).ToList(), r.GetInt("count"), start);

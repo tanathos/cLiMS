@@ -44,7 +44,8 @@ public sealed class SqliteCatalogStore : ICatalogStore
                 Int(meta, "albums"),
                 Int(meta, "artists"),
                 Int(meta, "genres"),
-                DateTimeOffset.TryParse(meta.GetValueOrDefault("synced_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : DateTimeOffset.MinValue);
+                DateTimeOffset.TryParse(meta.GetValueOrDefault("synced_at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : DateTimeOffset.MinValue,
+                Int(meta, "details"));
 
             var genres = new List<CatalogGenre>();
             using (var cmd = Command(connection, "SELECT id, name FROM genres ORDER BY ord"))
@@ -67,7 +68,10 @@ public sealed class SqliteCatalogStore : ICatalogStore
             }
 
             var albums = new List<CatalogAlbum>();
-            using (var cmd = Command(connection, "SELECT id, title, artist_id, artist, year, artwork, compilation, discs FROM albums ORDER BY ord"))
+            // An index saved before composers or several artists were read has no columns for them.
+            var allAlbumArtists = HasColumn(connection, "albums", "all_artists") ? "all_artists" : "NULL";
+            var albumArtistIds = HasColumn(connection, "albums", "artist_ids") ? "artist_ids" : "NULL";
+            using (var cmd = Command(connection, $"SELECT id, title, artist_id, artist, year, artwork, compilation, discs, {allAlbumArtists}, {albumArtistIds} FROM albums ORDER BY ord"))
             using (var r = cmd.ExecuteReader())
             {
                 while (r.Read())
@@ -80,12 +84,17 @@ public sealed class SqliteCatalogStore : ICatalogStore
                         r.GetInt32(4),
                         r.IsDBNull(5) ? null : r.GetString(5),
                         r.GetInt32(6) != 0,
-                        r.IsDBNull(7) ? null : r.GetInt32(7)));
+                        r.IsDBNull(7) ? null : r.GetInt32(7),
+                        r.IsDBNull(8) ? null : r.GetString(8),
+                        r.IsDBNull(9) ? null : r.GetString(9)));
                 }
             }
 
             var tracks = new List<CatalogTrack>();
-            using (var cmd = Command(connection, "SELECT id, album_id, title, artist, artist_id, disc, number, duration_ms, genre, url FROM tracks"))
+            var composerIds = HasColumn(connection, "tracks", "composer_ids") ? "composer_ids" : "NULL";
+            var allTrackArtists = HasColumn(connection, "tracks", "all_artists") ? "all_artists" : "NULL";
+            var trackArtistIds = HasColumn(connection, "tracks", "artist_ids") ? "artist_ids" : "NULL";
+            using (var cmd = Command(connection, $"SELECT id, album_id, title, artist, artist_id, disc, number, duration_ms, genre, url, {composerIds}, {allTrackArtists}, {trackArtistIds} FROM tracks"))
             using (var r = cmd.ExecuteReader())
             {
                 while (r.Read())
@@ -94,7 +103,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
                 }
             }
 
-            return new Catalog(genres, artists, albums, tracks, catalogMeta, genreTracks: ReadGenreTracks(connection));
+            return new Catalog(genres, artists, albums, tracks, catalogMeta, genreTracks: ReadGenreTracks(connection), composers: ReadComposers(connection));
         }
         catch (SqliteException)
         {
@@ -116,7 +125,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
         EnsureSchema(connection);
         using var tx = connection.BeginTransaction();
 
-        foreach (var table in new[] { "track_genres", "tracks", "albums", "artists", "genres", "meta" })
+        foreach (var table in new[] { "track_genres", "tracks", "albums", "artists", "composers", "genres", "meta" })
         {
             Exec(connection, tx, $"DELETE FROM {table}");
         }
@@ -153,7 +162,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
 
         using (var cmd = Command(
                    connection,
-                   "INSERT INTO albums(id, title, artist_id, artist, year, artwork, compilation, discs, ord) VALUES ($id, $title, $artistId, $artist, $year, $artwork, $comp, $discs, $ord)",
+                   "INSERT INTO albums(id, title, artist_id, artist, year, artwork, compilation, discs, ord, all_artists, artist_ids) VALUES ($id, $title, $artistId, $artist, $year, $artwork, $comp, $discs, $ord, $all, $ids)",
                    tx))
         {
             var id = cmd.Parameters.Add("$id", SqliteType.Integer);
@@ -165,6 +174,8 @@ public sealed class SqliteCatalogStore : ICatalogStore
             var comp = cmd.Parameters.Add("$comp", SqliteType.Integer);
             var discs = cmd.Parameters.Add("$discs", SqliteType.Integer);
             var ord = cmd.Parameters.Add("$ord", SqliteType.Integer);
+            var all = cmd.Parameters.Add("$all", SqliteType.Text);
+            var ids = cmd.Parameters.Add("$ids", SqliteType.Text);
             var i = 0;
             foreach (var a in catalog.Albums)
             {
@@ -176,6 +187,23 @@ public sealed class SqliteCatalogStore : ICatalogStore
                 artwork.Value = (object?)a.ArtworkId ?? DBNull.Value;
                 comp.Value = a.IsCompilation ? 1 : 0;
                 discs.Value = a.DiscCount is { } d ? d : DBNull.Value;
+                ord.Value = i++;
+                all.Value = (object?)a.AllArtists ?? DBNull.Value;
+                ids.Value = (object?)a.ArtistIds ?? DBNull.Value;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        using (var cmd = Command(connection, "INSERT OR REPLACE INTO composers(id, name, ord) VALUES ($id, $name, $ord)", tx))
+        {
+            var id = cmd.Parameters.Add("$id", SqliteType.Integer);
+            var name = cmd.Parameters.Add("$name", SqliteType.Text);
+            var ord = cmd.Parameters.Add("$ord", SqliteType.Integer);
+            var i = 0;
+            foreach (var c in catalog.Composers)
+            {
+                id.Value = c.Id;
+                name.Value = c.Name;
                 ord.Value = i++;
                 cmd.ExecuteNonQuery();
             }
@@ -194,6 +222,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
                      ("artists", meta.ArtistCount.ToString(CultureInfo.InvariantCulture)),
                      ("genres", meta.GenreCount.ToString(CultureInfo.InvariantCulture)),
                      ("synced_at", meta.SyncedAt.ToString("O", CultureInfo.InvariantCulture)),
+                     ("details", meta.Details.ToString(CultureInfo.InvariantCulture)),
                  })
         {
             using var cmd = Command(connection, "INSERT INTO meta(key, value) VALUES ($k, $v)", tx);
@@ -214,6 +243,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
         }
 
         using var connection = Open();
+        AddLaterColumns(connection);
         using var tx = connection.BeginTransaction();
         using (var del = Command(connection, "DELETE FROM tracks WHERE album_id = $a", tx))
         {
@@ -229,7 +259,7 @@ public sealed class SqliteCatalogStore : ICatalogStore
     {
         using var cmd = Command(
             connection,
-            "INSERT OR REPLACE INTO tracks(id, album_id, title, artist, artist_id, disc, number, duration_ms, genre, url) VALUES ($id, $album, $title, $artist, $artistId, $disc, $number, $dur, $genre, $url)",
+            "INSERT OR REPLACE INTO tracks(id, album_id, title, artist, artist_id, disc, number, duration_ms, genre, url, composer_ids, all_artists, artist_ids) VALUES ($id, $album, $title, $artist, $artistId, $disc, $number, $dur, $genre, $url, $composers, $all, $ids)",
             tx);
         var id = cmd.Parameters.Add("$id", SqliteType.Integer);
         var album = cmd.Parameters.Add("$album", SqliteType.Integer);
@@ -241,6 +271,9 @@ public sealed class SqliteCatalogStore : ICatalogStore
         var dur = cmd.Parameters.Add("$dur", SqliteType.Integer);
         var genre = cmd.Parameters.Add("$genre", SqliteType.Text);
         var url = cmd.Parameters.Add("$url", SqliteType.Text);
+        var composers = cmd.Parameters.Add("$composers", SqliteType.Text);
+        var all = cmd.Parameters.Add("$all", SqliteType.Text);
+        var ids = cmd.Parameters.Add("$ids", SqliteType.Text);
         foreach (var t in tracks)
         {
             id.Value = t.Id;
@@ -253,6 +286,9 @@ public sealed class SqliteCatalogStore : ICatalogStore
             dur.Value = (long)t.Duration.TotalMilliseconds;
             genre.Value = (object?)t.Genre ?? DBNull.Value;
             url.Value = (object?)t.Url ?? DBNull.Value;
+            composers.Value = (object?)t.ComposerIds ?? DBNull.Value;
+            all.Value = (object?)t.AllArtists ?? DBNull.Value;
+            ids.Value = (object?)t.ArtistIds ?? DBNull.Value;
             cmd.ExecuteNonQuery();
         }
     }
@@ -317,7 +353,50 @@ public sealed class SqliteCatalogStore : ICatalogStore
         r.GetInt32(6),
         TimeSpan.FromMilliseconds(r.GetInt64(7)),
         r.IsDBNull(8) ? null : r.GetString(8),
-        r.IsDBNull(9) ? null : r.GetString(9));
+        r.IsDBNull(9) ? null : r.GetString(9),
+        r.IsDBNull(10) ? null : r.GetString(10),
+        r.IsDBNull(11) ? null : r.GetString(11),
+        r.IsDBNull(12) ? null : r.GetString(12));
+
+    private static List<CatalogComposer> ReadComposers(SqliteConnection connection)
+    {
+        var composers = new List<CatalogComposer>();
+        try
+        {
+            using var cmd = Command(connection, "SELECT id, name FROM composers ORDER BY ord");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                composers.Add(new CatalogComposer(r.GetInt32(0), r.GetString(1)));
+            }
+        }
+        catch (SqliteException)
+        {
+            // An index from before the table existed.
+        }
+
+        return composers;
+    }
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        using var cmd = Command(connection, "SELECT COUNT(*) FROM pragma_table_info($table) WHERE name = $column");
+        cmd.Parameters.AddWithValue("$table", table);
+        cmd.Parameters.AddWithValue("$column", column);
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
+    }
+
+    /// <summary>Added to an older index in place, so that it stays usable until the next sync.</summary>
+    private static void AddLaterColumns(SqliteConnection connection)
+    {
+        foreach (var (table, column) in new[] { ("tracks", "composer_ids"), ("tracks", "all_artists"), ("albums", "all_artists"), ("tracks", "artist_ids"), ("albums", "artist_ids") })
+        {
+            if (!HasColumn(connection, table, column))
+            {
+                Exec(connection, null, $"ALTER TABLE {table} ADD COLUMN {column} TEXT");
+            }
+        }
+    }
 
     private static Dictionary<string, string?>? ReadMeta(SqliteConnection connection)
     {
@@ -355,6 +434,8 @@ public sealed class SqliteCatalogStore : ICatalogStore
             connection,
             null,
             "CREATE TABLE IF NOT EXISTS tracks(id INTEGER PRIMARY KEY, album_id INTEGER NOT NULL, title TEXT NOT NULL, artist TEXT, artist_id INTEGER, disc INTEGER NOT NULL, number INTEGER NOT NULL, duration_ms INTEGER NOT NULL, genre TEXT, url TEXT)");
+        AddLaterColumns(connection);
+        Exec(connection, null, "CREATE TABLE IF NOT EXISTS composers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ord INTEGER NOT NULL)");
         Exec(connection, null, "CREATE INDEX IF NOT EXISTS ix_tracks_album ON tracks(album_id)");
         Exec(connection, null, "CREATE TABLE IF NOT EXISTS track_genres(genre_id INTEGER NOT NULL, track_id INTEGER NOT NULL)");
     }

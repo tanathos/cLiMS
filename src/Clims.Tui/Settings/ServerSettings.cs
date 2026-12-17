@@ -1,3 +1,5 @@
+using Clims.Lms;
+
 namespace Clims.Tui.Settings;
 
 /// <summary>One server in the "Servers" list, with the settings that belong to it.</summary>

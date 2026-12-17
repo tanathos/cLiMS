@@ -10,26 +10,28 @@ public sealed class HelpOverlay : PaintView
     {
         ("Everywhere", ""),
         ("/", "Search (type; Esc clears and goes back; Enter or Down moves to the results)"),
-        ("1  2  3  4  5  6  7  8", "Search / Library / Queue / Recently added / Genres / Online / Played / Random albums tab (4 again: ask the server for the newest albums; 8 again: pick 50 other random albums)"),
+        ("1 – 8", "Search / Library / Queue / Recently added / Genres / Online / Played / Random albums tab (4 again: ask the server for the newest albums; 8 again: pick 50 other random albums)"),
         ("Tab  (Played tab)", "Tracks played lately / albums listened to in the last week / in the last month / most played genres (Enter, Space or a click on the arrow shows the genres played along; a double click or t shows the plays, Esc closes them). Albums: Enter or a double click opens it in the Library, a right click offers Play / Enqueue"),
         ("Space", "Play / pause"),
         ("Left  Right", "Seek -10 s / +10 s (or click the progress bar)"),
-        ("Alt+n  Alt+p  Alt+→  Alt+←", "Next / previous track, from anywhere (previous restarts the track after 3 s)"),
+        ("Alt+n/p  Alt+→/←", "Next / previous track, from anywhere (previous restarts the track after 3 s)"),
         ("+  -", "Volume"),
         ("F2  ⇄ Server", "Connect to another server or enter a login (button at the top right)"),
         ("F5", "Resync the library, or cancel a running sync"),
         ("F3  F4", "Cover style / cover size (full-screen view: its own)"),
         ("F8  F9", "Footer: waveform / spectrum (live from the player when vismux is set up, else from the file) / next spectrum style; a click on the spectrum changes its style too"),
+        ("Alt+V", "MilkDrop visualizer (clims-milk, a separate download) in a window of its own, or to the front when it is open"),
         ("F10  Alt+S  ☰", "Settings (the ☰ at the top right): servers, cover and waveform styles, lyrics, cache, start-up; saved at once"),
         ("?  Ctrl+Q", "This help / Quit"),
         ("Library and search results", ""),
         ("Enter  double click", "Play (replaces the queue, restarts the stream), open an artist or genre; a single click only selects"),
-        ("Right click", "Menu on a cover or track: Play, Enqueue; on a cover also Info (artist and album details, biography from Wikipedia; in it r refreshes, Tab+Enter or a click opens a link; Esc closes)"),
+        ("Right click", "Menu on a cover or track: Play, Enqueue, Play similar and Enqueue similar (25, 50 or 100 random tracks of the same genres and near years; Play replaces the queue); on a cover also Info (artist and album details, biography from Wikipedia; in it r refreshes, Tab+Enter or a click opens a link; Esc closes)"),
         ("a  n", "Add the highlighted track to the end of the queue / play it next (gapless)"),
         ("A  N", "The same for the whole album (Library and Recently added tabs)"),
-        ("F6", "Library view: Album Artist / Genre / Year"),
+        ("F6", "Library view: Album Artist / Composer / Genre / Year"),
         ("F7", "Library and Recently added: list or grid of covers. Grid: a click on a cover or Enter opens its tracklist under the row (Esc or another click closes it)"),
-        ("Album view (click the player's cover)", ""),
+        ("F7", "Played albums: grid or mosaic (covers only, more listens make a larger cover; the bottom line names the album)"),
+        ("Album view (click the player's cover, or Ctrl+Enter or F12)", ""),
         ("Up  Down  PgUp  PgDn", "Scroll the lyrics (the mouse wheel too); synced lyrics follow the music again after 8 s"),
         ("[  ]", "Shift the timing of synced lyrics by -0.5 s / +0.5 s"),
         ("R  L", "Lyrics: look for another version from the next enabled provider (each press tries the next one) / turn online lookup on (it sends artist, album, title and length to the providers)"),
@@ -77,12 +79,14 @@ public sealed class HelpOverlay : PaintView
 
     protected override void Paint()
     {
-        var attr = new Attribute(Theme.Fg, Theme.BgAlt);
-        var head = new Attribute(Theme.Accent, Theme.BgAlt);
+        var attr = Theme.LegendLabel(Theme.BgAlt);
+        var head = new Attribute(Theme.Accent, Theme.BgAlt, Terminal.Gui.Drawing.TextStyle.Bold);
         var dim = new Attribute(Theme.FgDim, Theme.BgAlt);
         var scrolls = RowCount > Room;
         _offset = Math.Clamp(_offset, 0, Math.Max(0, RowCount - Room));
-        Put(2, 1, "cLiMS keys   (press ? or Esc to close)" + (scrolls ? "   ↑ ↓ PgUp PgDn scroll" : ""), head);
+        var title = Put(2, 1, "cLiMS keys   ", head);
+        PutLegend(title, 1, Math.Max(0, W - title - 2),
+            scrolls ? [("? or Esc", "close"), ("↑ ↓ PgUp PgDn", "scroll")] : [("? or Esc", "close")], Theme.BgAlt);
 
         var row = 0;
         void Emit(Action<int> draw)
@@ -111,7 +115,7 @@ public sealed class HelpOverlay : PaintView
 
             Emit(y =>
             {
-                Put(4, y, keys, new Attribute(Theme.Warn, Theme.BgAlt));
+                Put(4, y, keys, Theme.LegendKey(Theme.BgAlt));
                 Put(26, y, Clip(what, W - 28), attr);
             });
         }

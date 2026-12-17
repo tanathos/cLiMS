@@ -27,8 +27,13 @@ public sealed class SettingsOverlay : PaintView
     /// <summary>Shows the colour picker (what the colour is for, the colour now) and returns the chosen colour, or null. Set by the main window.</summary>
     public Func<string, Terminal.Gui.Drawing.Color, Terminal.Gui.Drawing.Color?>? PickColor { get; set; }
 
-    /// <summary>True while the colour picker is open: the window's keys then belong to it.</summary>
-    public bool PickerOpen { get; private set; }
+    /// <summary>Shows an input box (what is typed, the text now, a hint, what takes the text). Set by the main window.</summary>
+    public Action<string, string, string, Func<string, string?>>? AskText { get; set; }
+
+    /// <summary>True while the colour picker or the input box is open: the window's keys then belong to it.</summary>
+    public bool DialogOpen { get; private set; }
+
+    public event Action? DialogClosed;
 
     /// <summary>Opens the colour picker for the selected colour row; a chosen colour is applied at once.</summary>
     public void OpenColorPicker()
@@ -38,7 +43,7 @@ public sealed class SettingsOverlay : PaintView
             return;
         }
 
-        PickerOpen = true;
+        DialogOpen = true;
         try
         {
             if (PickColor(_model.Current!.Label, now) is { } chosen)
@@ -48,7 +53,28 @@ public sealed class SettingsOverlay : PaintView
         }
         finally
         {
-            PickerOpen = false;
+            DialogOpen = false;
+            DialogClosed?.Invoke();
+            SetNeedsDraw();
+        }
+    }
+
+    private void OpenInputBox()
+    {
+        if (AskText is null || _model.Current is not { } item || _model.EditableText is not { } text)
+        {
+            return;
+        }
+
+        DialogOpen = true;
+        try
+        {
+            AskText(item.Label.TrimEnd('…'), text, item.Hint, _model.SetText);
+        }
+        finally
+        {
+            DialogOpen = false;
+            DialogClosed?.Invoke();
             SetNeedsDraw();
         }
     }
@@ -56,6 +82,7 @@ public sealed class SettingsOverlay : PaintView
     public SettingsOverlay(SettingsModel model)
     {
         _model = model;
+        _model.EditRequested += OpenInputBox;
         // Focusable, so that hiding the pages under it does not hand the keyboard to the search box.
         CanFocus = true;
         // The tab row is a view of its own: hovering a tab repaints one row, not the whole page.
@@ -140,7 +167,8 @@ public sealed class SettingsOverlay : PaintView
         var dim = new Attribute(Theme.FgDim, Theme.Bg);
         var text = Theme.Normal;
         Put(2, 1, "cLiMS settings", head);
-        Put(18, 1, Clip("Esc close · Tab next tab · ↑↓ select · ←→ change · Enter change or edit · changes are saved at once", W - 20), dim);
+        PutLegend(18, 1, Math.Max(0, W - 20),
+            [("Esc", "close"), ("Tab", "next tab"), ("↑↓", "select"), ("←→", "change"), ("Enter", "change or edit"), ("", "changes are saved at once")], Theme.Bg);
 
         var items = _model.Items;
         _offset = Math.Clamp(_offset, 0, Math.Max(0, items.Count - Room));
@@ -184,7 +212,7 @@ public sealed class SettingsOverlay : PaintView
                 textX += PickIconDx + 2;
             }
 
-            var valueX = Put(textX, y, ValueText(item, selected), selected ? rowAttr : ValueAttr(item));
+            var valueX = Put(textX, y, ValueText(item, (W > HintX + 8 ? HintX : W) - textX - 2), selected ? rowAttr : ValueAttr(item));
             if (item.Warning?.Invoke(_model.Snapshot) is { } warning && W > HintX + 8)
             {
                 var warnX = Math.Max(HintX, valueX + 2);
@@ -208,7 +236,7 @@ public sealed class SettingsOverlay : PaintView
         }
         else
         {
-            Put(2, H - 2, Clip(KeyHint(), W - 4), dim);
+            PutLegend(2, H - 2, Math.Max(0, W - 4), KeyHint(), Theme.Bg);
         }
 
         if (_model.RestartNeeded)
@@ -217,21 +245,23 @@ public sealed class SettingsOverlay : PaintView
         }
     }
 
-    private string ValueText(SettingItem item, bool selected)
+    /// <param name="room">The cells up to the hints: a longer typed text is cut, so the hints stay in their column.</param>
+    private string ValueText(SettingItem item, int room)
     {
-        if (selected && _model.Editing && item.Edit is not null)
-        {
-            return _model.Buffer + "▏";
-        }
-
         var value = item.Value(_model.Snapshot);
         return item.Kind switch
         {
             SettingKind.Toggle => (value == "on" ? "◉ " : "○ ") + value,
             SettingKind.Choice or SettingKind.Number => "◂ " + value + " ▸",
+            // Not the rows that say what Enter does instead of a value.
+            SettingKind.Text when value == item.EditText?.Invoke(_model.Snapshot) => ClipTyped(value, room),
             _ => value,
         };
     }
+
+    /// <summary>A path is cut at its start: its end says more.</summary>
+    public static string ClipTyped(string value, int room) =>
+        value.Length > room && room > 1 && value.AsSpan().ContainsAny('\\', '/') ? "…" + value[^(room - 1)..] : Clip(value, room);
 
     private static Attribute ValueAttr(SettingItem item) => item.Kind switch
     {
@@ -240,25 +270,19 @@ public sealed class SettingsOverlay : PaintView
         _ => new Attribute(Theme.Warn, Theme.Bg),
     };
 
-    private string KeyHint() => _model.Current?.Kind switch
+    private (string Key, string Label)[] KeyHint() => _model.Current?.Kind switch
     {
-        SettingKind.Server => "Enter connect now · u opens at start · e rename · d remove",
-        SettingKind.Text when _model.CanPickColor => "Enter type #RRGGBB (empty: the theme's colour) · p or click ✎ open the colour picker",
-        SettingKind.Text => "Enter edit",
-        SettingKind.Action => "Enter add a server",
-        SettingKind.Info or SettingKind.Heading or null => "",
-        _ => "←→ or Enter change",
+        SettingKind.Server => [("Enter", "connect now"), ("u", "opens at start"), ("e", "rename"), ("d", "remove")],
+        SettingKind.Text when _model.CanPickColor => [("Enter", "type #RRGGBB (empty: the theme's colour)"), ("p or click ✎", "open the colour picker")],
+        SettingKind.Text => [("Enter", "edit")],
+        SettingKind.Action => [("Enter", "add a server")],
+        SettingKind.Info or SettingKind.Heading or null => [],
+        _ => [("←→ or Enter", "change")],
     };
 
     /// <summary>Handles a key. False when it is not one of the page's (the main window then ignores it as well while the page is open).</summary>
     public bool HandleKey(Key key)
     {
-        if (_model.Editing)
-        {
-            HandleEditKey(key);
-            return true;
-        }
-
         if (_model.ConfirmingRemove)
         {
             if (key.AsRune.Value is 'y' or 'Y')
@@ -353,28 +377,6 @@ public sealed class SettingsOverlay : PaintView
         return true;
     }
 
-    private void HandleEditKey(Key key)
-    {
-        if (key == Key.Esc)
-        {
-            _model.CancelEdit();
-        }
-        else if (key == Key.Enter)
-        {
-            _model.CommitEdit();
-        }
-        else if (key == Key.Backspace)
-        {
-            _model.Backspace();
-        }
-        else if (key.AsRune.Value is >= 32 and not 127 and < 0xFFFF)
-        {
-            _model.Type(((char)key.AsRune.Value).ToString());
-        }
-
-        SetNeedsDraw();
-    }
-
     protected override bool OnMouseEvent(Mouse mouse)
     {
         if (mouse.Flags.HasFlag(MouseFlags.WheeledDown))
@@ -393,7 +395,7 @@ public sealed class SettingsOverlay : PaintView
 
         var clicked = mouse.Flags.HasFlag(MouseFlags.LeftButtonClicked);
         var double_ = mouse.Flags.HasFlag(MouseFlags.LeftButtonDoubleClicked);
-        if (!(clicked || double_) || mouse.Position is not { } p || _model.Editing)
+        if (!(clicked || double_) || mouse.Position is not { } p)
         {
             return base.OnMouseEvent(mouse);
         }

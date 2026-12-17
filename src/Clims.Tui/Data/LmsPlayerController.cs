@@ -15,7 +15,7 @@ public sealed class LmsPlayerController : IPlayerController, IDisposable
 {
     private static readonly TrackTags QueueTags =
         TrackTags.Artist | TrackTags.ArtistId | TrackTags.Album | TrackTags.AlbumId | TrackTags.TrackNumber | TrackTags.Disc
-        | TrackTags.Duration | TrackTags.Url | TrackTags.ArtworkTrackId | TrackTags.ArtworkUrl | TrackTags.Remote | TrackTags.Year;
+        | TrackTags.Duration | TrackTags.Url | TrackTags.ArtworkTrackId | TrackTags.ArtworkUrl | TrackTags.Remote | TrackTags.Year | TrackTags.RoleIds;
 
     private readonly ILmsClient _client;
     private readonly Func<Clims.Catalog.Catalog?> _catalog;
@@ -674,8 +674,10 @@ public sealed class LmsPlayerController : IPlayerController, IDisposable
 
     private QueueEntry ToEntry(int index, Track t) => new(index, ToTrack(t), AlbumOf(t));
 
-    private static Clims.Catalog.CatalogTrack ToTrack(Track t) =>
-        new(t.Id, t.AlbumId ?? 0, t.Title, t.Artist, t.ArtistId, t.DiscNumber ?? 1, t.TrackNumber ?? 0, t.Duration, t.Genre, t.Url);
+    private Clims.Catalog.CatalogTrack ToTrack(Track t) =>
+        new(t.Id, t.AlbumId ?? 0, t.Title, t.Artist, t.ArtistId, t.DiscNumber ?? 1, t.TrackNumber ?? 0, t.Duration, t.Genre, t.Url,
+            AllArtists: Clims.Catalog.ArtistNames.Join(t.ArtistIds, t.ArtistId, t.Artist, id => _catalog()?.ArtistName(id)),
+            ArtistIds: t.ArtistIds);
 
     /// <summary>The catalogue's album when it has it; otherwise one made from what the track says about its album.</summary>
     private Clims.Catalog.CatalogAlbum AlbumOf(Track t)

@@ -72,8 +72,8 @@ public sealed partial class AlbumsView : PaintView
     /// <summary>A genre in an album's line was clicked.</summary>
     public event Action<string>? GenreClicked;
 
-    /// <summary>The artist in an album's line was clicked.</summary>
-    public event Action<CatalogAlbum>? ArtistClicked;
+    /// <summary>An artist of an album was clicked (the album and the artist id, null when unknown).</summary>
+    public event Action<CatalogAlbum, int?>? ArtistClicked;
 
     /// <summary>The year in an album's line was clicked.</summary>
     public event Action<int>? YearClicked;
@@ -411,34 +411,42 @@ public sealed partial class AlbumsView : PaintView
             var attr = selected ? (HasFocus ? Theme.Selected : Theme.SelectedDim) : Theme.Normal;
             var dur = Fmt(track.Duration);
             var cellW = colW - 2;
-            var number = track.Number > 0 ? track.Number.ToString() : string.Empty;
+            var number = $"{(track.Number > 0 ? track.Number : (int?)null),2} ";
             FillRow(y, x, x + cellW, attr);
-            Put(x, y, $"{number,2} {Clip(track.Title, cellW - dur.Length - 5)}", attr);
+            Put(x, y, number, new Attribute(Theme.TrackNumber(attr.Background), attr.Background));
+            Put(x + number.Length, y, Clip(track.Title, cellW - dur.Length - 5), attr);
             Put(x + cellW - dur.Length, y, dur, selected ? attr : new Attribute(Theme.FgDim, Theme.Bg));
         }
     }
 
+    private IReadOnlyList<CatalogArtist> ArtistsOf(CatalogAlbum album) => _catalog?.ArtistsOf(album) ?? [];
+
     /// <summary>One piece of the "artist · year · genre; genre" line: where it starts and what a click on it means.</summary>
-    private readonly record struct Detail(int X, string Text, string? Genre, int Year, bool Artist = false);
+    private readonly record struct Detail(int X, string Text, string? Genre, int Year, bool Artist = false, int ArtistId = 0);
 
     private (string Line, List<Detail> Parts) Details(CatalogAlbum album, IEnumerable<string> genres)
     {
         var text = new System.Text.StringBuilder();
         var parts = new List<Detail>();
-        void Add(string piece, string? genre, int year, string separator, bool artist = false)
+        void Add(string piece, string? genre, int year, string separator, bool artist = false, int artistId = 0)
         {
             if (text.Length > 0)
             {
                 text.Append(separator);
             }
 
-            parts.Add(new Detail(text.Length, piece, genre, year, artist));
+            parts.Add(new Detail(text.Length, piece, genre, year, artist, artistId));
             text.Append(piece);
         }
 
         if (ShowArtist && album.ArtistName.Length > 0)
         {
-            Add(album.ArtistName, null, 0, " · ", artist: true);
+            var separator = " · ";
+            foreach (var who in ArtistsOf(album))
+            {
+                Add(who.Name, null, 0, separator, artist: true, artistId: who.Id);
+                separator = ", ";
+            }
         }
 
         if (album.Year > 0)
@@ -641,8 +649,9 @@ public sealed partial class AlbumsView : PaintView
         if (Grid)
         {
             // The covers are not redrawn for any movement that does not change what lights up.
+            var artist = _hoverArtist;
             var part = HoverPart();
-            if (part != _hoverPanel)
+            if (part != _hoverPanel || artist != _hoverArtist)
             {
                 _hoverPanel = part;
                 SetNeedsDraw();
@@ -742,7 +751,7 @@ public sealed partial class AlbumsView : PaintView
                     {
                         if (part.Artist)
                         {
-                            ArtistClicked?.Invoke(album);
+                            ArtistClicked?.Invoke(album, part.ArtistId > 0 ? part.ArtistId : null);
                         }
                         else if (part.Genre is not null)
                         {

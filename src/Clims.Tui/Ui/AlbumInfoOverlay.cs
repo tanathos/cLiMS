@@ -28,6 +28,7 @@ public sealed class AlbumInfoOverlay : PaintView
     private DateTime _scrolledAt = DateTime.MinValue;
     private IReadOnlyList<TimeSpan> _queue = [];
     private int _queueIndex;
+    private string? _next;
     private int _shownSecond = -1;
     private bool _countdown;
     private (int X0, int X1, int Y) _trackBar;
@@ -40,6 +41,9 @@ public sealed class AlbumInfoOverlay : PaintView
 
     /// <summary>True (the setting): the cover is drawn in shades of grey while the player is paused or stopped.</summary>
     public bool GrayscaleOnPause { get; set; }
+
+    /// <summary>True (the setting, on by default): the next track fades in after the playing one in its last seconds.</summary>
+    public bool ShowNextTrack { get; set; } = true;
 
     /// <summary>True (the setting): a waveform or spectrum above the progress bars, under the lyrics.</summary>
     public bool ShowVisualizer { get; set; }
@@ -169,7 +173,7 @@ public sealed class AlbumInfoOverlay : PaintView
         // One column of margin on the left, one row above and below.
         const int left = 1;
         var top = 1 + (Math.Max(2, H - 2) - rows) / 2;
-        var big = new CoverKey(album.ArtworkId, album.Id, Big: true);
+        var big = new CoverKey(album.ArtworkId, album.Id, CoverResolution.Big);
         var small = new CoverKey(album.ArtworkId, album.Id);
         // The large picture takes a moment to arrive: show the list-size one meanwhile.
         WantCover(big);
@@ -178,14 +182,10 @@ public sealed class AlbumInfoOverlay : PaintView
 
         var x = left + cols + 5;
         var width = W - x - 3;
-        var hint = "Esc close";
-        if (_lyrics is { Instrumental: false })
-        {
-            hint += "  ·  ↑↓ scroll";
-        }
+        (string Key, string Label)[] keys = _lyrics is { Instrumental: false } ? [("Esc", "close"), ("↑↓", "scroll")] : [("Esc", "close")];
 
         Put(W - 2, 0, "X", Over(W - 2, W - 1, 0) ? Theme.Hover : new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
-        Put(x, H - 2, Clip(hint, W - x), dim); // one empty line below it, so it does not touch the border
+        PutLegend(x, H - 2, Math.Max(0, W - x), keys, Theme.Bg, "  ·  "); // one empty line below it, so it does not touch the border
         if (width < 8)
         {
             return;
@@ -202,7 +202,7 @@ public sealed class AlbumInfoOverlay : PaintView
         var urls = (_catalog?.TracksOf(album.Id).Select(t => t.Url) ?? []).Append(now.Track.Url);
         var (formats, lossless) = FormatsOf(urls);
 
-        var artist = album.ArtistName.Length > 0 ? album.ArtistName : now.Track.Artist ?? "";
+        var artist = album.ArtistName.Length > 0 ? album.DisplayArtist : now.Track.DisplayArtist ?? "";
         // Anchored to the top of the cover: the lyrics take the rest of the column below.
         var y0 = top;
         var from = SourceName?.Invoke(now) is { Length: > 0 } source ? $"[From {source}] " : "";
@@ -219,7 +219,24 @@ public sealed class AlbumInfoOverlay : PaintView
         var line = y0 + 4;
         Put(x, line, "Track", label);
         var trackName = now.Track.Number > 0 ? $"{now.Track.Number}. {now.Track.Title}" : now.Track.Title;
-        Put(x + labelW, line, Clip(trackName, width - labelW), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
+        var nameEnd = Put(x + labelW, line, Clip(trackName, width - labelW), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
+        // In the last seconds of the track, the one after it fades in beside it.
+        var strength = !ShowNextTrack || _next is null || now.Track.Duration <= TimeSpan.Zero ? 0 : NextNoticeStrength(now.Track.Duration - _elapsed);
+        if (strength > 0 && x + width - nameEnd > 6)
+        {
+            Put(nameEnd, line, Clip("  → " + _next, x + width - nameEnd), new Attribute(Theme.Mix(Theme.Bg, Theme.Fg, strength), Theme.Bg));
+        }
+
+        // The queue's copy of a track does not name composers: the library's does.
+        var known = _catalog?.TracksOf(album.Id).FirstOrDefault(t => t.Id == now.Track.Id);
+        IReadOnlyList<string> composers = known is null ? [] : _catalog!.ComposersOf(known);
+        if (composers.Count > 0)
+        {
+            line += 1;
+            Put(x, line, "Composer", label);
+            Put(x + labelW, line, Clip(string.Join(", ", composers), width - labelW), value);
+        }
+
         line += 1;
         Put(x, line, "Genre", label);
         Put(x + labelW, line, Clip(genres.Length > 0 ? genres : "unknown", width - labelW), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Italic));
@@ -234,10 +251,14 @@ public sealed class AlbumInfoOverlay : PaintView
         }
         else
         {
-            var cx = Put(x + labelW, line, lossless ? "◆ " : "◇ ", new Attribute(lossless ? Theme.Accent : Theme.FgDim, Theme.Bg));
+            // A disc for lossless files (FLAC, WAV, ALAC...), a note for lossy ones (MP3, AAC, OGG...): one cell each, unlike emoji.
+            var cx = Put(x + labelW, line, lossless ? "◉ " : "♪ ", new Attribute(lossless ? Theme.Accent : Theme.FgDim, Theme.Bg));
             cx = Put(cx, line, string.Join(" / ", formats), new Attribute(Theme.Fg, Theme.Bg, TextStyle.Bold));
             Put(cx, line, lossless ? "  lossless" : "  lossy", dim);
         }
+
+        // The lyrics start under the facts, after an empty row.
+        var lyricsHead = line + 2;
 
         // From the bottom: the hint, an empty row, the playback controls, then the progress bars (the playlist's, when there is one, above the track's).
         _buttons.Clear();
@@ -259,8 +280,8 @@ public sealed class AlbumInfoOverlay : PaintView
         if (ShowVisualizer && width >= 8)
         {
             var stripY = barsTop - 3;
-            var lyricsRows = stripY - 2 - (y0 + 10) + 1;
-            if (_lyricsState == LyricsState.Idle ? stripY >= y0 + 9 : lyricsRows >= 3)
+            var lyricsRows = stripY - 2 - (lyricsHead + 1) + 1;
+            if (_lyricsState == LyricsState.Idle ? stripY >= lyricsHead : lyricsRows >= 3)
             {
                 _stripY = stripY;
                 lyricsBottom = stripY - 2;
@@ -268,7 +289,7 @@ public sealed class AlbumInfoOverlay : PaintView
             }
         }
 
-        PaintLyrics(x, y0 + 9, y0 + 10, lyricsBottom, width);
+        PaintLyrics(x, lyricsHead, lyricsHead + 1, lyricsBottom, width);
     }
 
     /// <summary>The waveform or the spectrum of the playing track, over two rows; the same choice and styles as the footer.</summary>
@@ -517,16 +538,38 @@ public sealed class AlbumInfoOverlay : PaintView
             : $"{seconds / 60}:{seconds % 60:00}";
     }
 
-    /// <summary>The lengths of the queued tracks in play order, and which one is playing; drives the playlist bar.</summary>
-    public void SetQueue(IReadOnlyList<TimeSpan> durations, int index)
+    /// <summary>
+    /// The lengths of the queued tracks in play order, and which one is playing; drives the playlist bar. <paramref name="next"/>
+    /// names the track after it ("8. Title"), announced next to the playing one in its last seconds; null when there is none.
+    /// </summary>
+    public void SetQueue(IReadOnlyList<TimeSpan> durations, int index, string? next = null)
     {
-        if (index == _queueIndex && durations.SequenceEqual(_queue))
+        if (index == _queueIndex && next == _next && durations.SequenceEqual(_queue))
         {
             return;
         }
 
-        (_queue, _queueIndex) = (durations.ToList(), index);
+        (_queue, _queueIndex, _next) = (durations.ToList(), index, next);
         SetNeedsDraw();
+    }
+
+    /// <summary>How long before the end of a track the next one is announced.</summary>
+    public static readonly TimeSpan NextNoticeLead = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// How strongly the next track shows (0: not at all) with <paramref name="remaining"/> left of the playing one: from 10 % of the
+    /// text colour at <see cref="NextNoticeLead"/> before the end, one step each second, to the full colour in the last second.
+    /// </summary>
+    public static double NextNoticeStrength(TimeSpan remaining)
+    {
+        if (remaining <= TimeSpan.Zero || remaining > NextNoticeLead)
+        {
+            return 0;
+        }
+
+        var lead = (int)NextNoticeLead.TotalSeconds;
+        var seconds = Math.Clamp((int)Math.Ceiling(remaining.TotalSeconds), 1, lead);
+        return 0.1 + 0.9 * (lead - seconds) / (lead - 1);
     }
 
     private void PaintLyrics(int x, int headerY, int bodyTop, int bodyBottom, int width)

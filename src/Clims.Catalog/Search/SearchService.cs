@@ -11,10 +11,10 @@ namespace Clims.Catalog;
 public sealed class SearchService : ISearchService, IDisposable
 {
     private static readonly TrackTags ServerTrackTags =
-        TrackTags.Artist | TrackTags.ArtistId | TrackTags.Album | TrackTags.AlbumId | TrackTags.TrackNumber | TrackTags.Disc | TrackTags.Duration | TrackTags.ArtworkTrackId;
+        TrackTags.Artist | TrackTags.ArtistId | TrackTags.Album | TrackTags.AlbumId | TrackTags.TrackNumber | TrackTags.Disc | TrackTags.Duration | TrackTags.ArtworkTrackId | TrackTags.RoleIds;
 
     private static readonly AlbumTags ServerAlbumTags =
-        AlbumTags.Album | AlbumTags.Artist | AlbumTags.ArtistId | AlbumTags.Year | AlbumTags.ArtworkTrackId | AlbumTags.Compilation | AlbumTags.DiscCount;
+        AlbumTags.Album | AlbumTags.Artist | AlbumTags.ArtistId | AlbumTags.Year | AlbumTags.ArtworkTrackId | AlbumTags.Compilation | AlbumTags.DiscCount | AlbumTags.ArtistIds;
 
     private readonly Func<Catalog?> _catalog;
     private readonly ILibraryApi? _server;
@@ -139,21 +139,25 @@ public sealed class SearchService : ISearchService, IDisposable
         var trackPage = tracks is null ? null : await tracks.ConfigureAwait(false);
         var genreHits = genres is null ? null : await genres.ConfigureAwait(false);
 
+        // Names of further artists come from the library; before the first sync only the first artist is shown.
+        var known = _catalog()?.Artists.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        Func<int, string?> nameOf = id => known?.GetValueOrDefault(id);
+
         // Rank what the server sent with the same rules as the local index, so the order does not depend on the source.
         var artistItems = artistPage?.Items.Select(a => new CatalogArtist(a.Id, a.Name)).ToList() ?? new List<CatalogArtist>();
         var albumItems = albumPage?.Items
-            .Select(a => new CatalogAlbum(a.Id, a.Title, a.ArtistId, a.ArtistName ?? string.Empty, a.Year, a.ArtworkTrackId, a.IsCompilation, a.DiscCount))
+            .Select(a => new CatalogAlbum(a.Id, a.Title, a.ArtistId, a.ArtistName ?? string.Empty, a.Year, a.ArtworkTrackId, a.IsCompilation, a.DiscCount, ArtistNames.Join(a.ArtistIds, a.ArtistId, a.ArtistName, nameOf), a.ArtistIds))
             .ToList() ?? new List<CatalogAlbum>();
         var trackSource = trackPage?.Items.Where(t => t.AlbumId is not null).ToList() ?? new List<Track>();
         var trackItems = trackSource
-            .Select(t => new CatalogTrack(t.Id, t.AlbumId!.Value, t.Title, t.Artist, t.ArtistId, t.DiscNumber ?? 1, t.TrackNumber ?? 0, t.Duration, t.Genre))
+            .Select(t => new CatalogTrack(t.Id, t.AlbumId!.Value, t.Title, t.Artist, t.ArtistId, t.DiscNumber ?? 1, t.TrackNumber ?? 0, t.Duration, t.Genre, AllArtists: ArtistNames.Join(t.ArtistIds, t.ArtistId, t.Artist, nameOf), ArtistIds: t.ArtistIds))
             .ToList();
         var genreItems = genreHits?.Genres.Select(g => new CatalogGenre(g.Id, g.Name)).ToList() ?? new List<CatalogGenre>();
 
         return new RankedSearchResult(
             artistPage is null ? SearchGroup<CatalogArtist>.None : SearchRanking.Rank(artistItems, artistItems.Select(a => SearchKeys.ForName(a.Name)).ToList(), query, count) with { Total = Math.Max(artistPage.Total, artistItems.Count) },
-            albumPage is null ? SearchGroup<CatalogAlbum>.None : SearchRanking.Rank(albumItems, albumItems.Select(a => SearchKeys.ForAlbum(a.Title, a.ArtistName)).ToList(), query, count) with { Total = Math.Max(albumPage.Total, albumItems.Count) },
-            trackPage is null ? SearchGroup<CatalogTrack>.None : SearchRanking.Rank(trackItems, trackSource.Select(t => SearchKeys.ForTrack(t.Title, t.Artist, t.Album)).ToList(), query, count) with { Total = Math.Max(trackPage.Total, trackItems.Count) },
+            albumPage is null ? SearchGroup<CatalogAlbum>.None : SearchRanking.Rank(albumItems, albumItems.Select(a => SearchKeys.ForAlbum(a.Title, a.DisplayArtist)).ToList(), query, count) with { Total = Math.Max(albumPage.Total, albumItems.Count) },
+            trackPage is null ? SearchGroup<CatalogTrack>.None : SearchRanking.Rank(trackItems, trackSource.Select((t, i) => SearchKeys.ForTrack(t.Title, trackItems[i].DisplayArtist, t.Album)).ToList(), query, count) with { Total = Math.Max(trackPage.Total, trackItems.Count) },
             genreHits is null ? SearchGroup<CatalogGenre>.None : SearchRanking.Rank(genreItems, genreItems.Select(g => SearchKeys.ForName(g.Name)).ToList(), query, count) with { Total = Math.Max(genreHits.GenreCount, genreItems.Count) },
             query.Words,
             trackSource.GroupBy(t => t.Id).ToDictionary(g => g.Key, g => new TrackExtra(g.First().Album, g.First().ArtworkTrackId)));

@@ -174,14 +174,14 @@ public sealed class SearchTab : View
             return new ResultItem(ResultKind.Artist, a.Name, albums > 0 ? (albums == 1 ? "1 album" : $"{albums} albums") : "Artist", Data: a);
         });
         Section(items, "albums", "Albums", result.Albums, TopAlbums, a =>
-            new ResultItem(ResultKind.Album, a.Title, a.Year > 0 ? $"{a.ArtistName}  ·  {a.Year}" : a.ArtistName, Cover: new CoverKey(a.ArtworkId, a.Id), Data: a));
+            new ResultItem(ResultKind.Album, a.Title, a.Year > 0 ? $"{a.DisplayArtist}  ·  {a.Year}" : a.DisplayArtist, Cover: new CoverKey(a.ArtworkId, a.Id), Data: a));
         Section(items, "tracks", "Tracks", result.Tracks, TopTracks, t =>
         {
             // The index knows the album; a track that came from the server before the index has it brings its own details.
             var album = _catalog?.Album(t.AlbumId);
             TrackExtra? extra = null;
             result.TrackExtras?.TryGetValue(t.Id, out extra);
-            var detail = string.Join("  ·  ", new[] { t.Artist, album?.Title ?? extra?.AlbumTitle }.Where(s => !string.IsNullOrEmpty(s)));
+            var detail = string.Join("  ·  ", new[] { t.DisplayArtist, album?.Title ?? extra?.AlbumTitle }.Where(s => !string.IsNullOrEmpty(s)));
             return new ResultItem(ResultKind.Track, t.Title, detail, Fmt(t.Duration), new CoverKey(album?.ArtworkId ?? extra?.ArtworkId, t.AlbumId), t);
         });
         Section(items, "genres", "Genres", result.Genres, TopGenres, g =>

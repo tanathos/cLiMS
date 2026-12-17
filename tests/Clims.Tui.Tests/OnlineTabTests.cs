@@ -78,6 +78,40 @@ public class OnlineTabTests
     }
 
     [Fact]
+    public void A_level_with_artwork_shows_a_cover_and_the_second_line_above_the_title_and_menus_stay_one_line()
+    {
+        var (tab, _, _) = Create();
+        tab.Show();
+        Until(() => Texts(tab).Contains("Spotty"));
+        Select(tab, "Spotty");
+        Enter(tab);
+        Until(() => Texts(tab).Contains("Albums"));
+        Assert.All(tab.List.Rows, r => Assert.Null(r.Cover));
+
+        Select(tab, "Albums");
+        Enter(tab);
+        Until(() => Texts(tab).Contains("Satellites by Mew"));
+        Select(tab, "Satellites by Mew");
+        tab.HandleKey(Key.O);
+        Until(() => Texts(tab).Contains("Rebuild"));
+
+        var rebuild = tab.List.Rows.Single(r => r.Text == "Rebuild");
+        Assert.Equal("Mew • Satellites", rebuild.Caption);
+        Assert.Equal("/imageproxy/https%3A%2F%2Fcdn%2Fa/image_100x100_m.png", rebuild.Cover?.ArtworkId);
+        Assert.Equal(2, rebuild.Height);
+
+        // A line without a picture in the same list keeps the layout, with an empty cover.
+        var untitled = tab.List.Rows.Single(r => r.Text == "Untitled");
+        Assert.NotNull(untitled.Cover);
+        Assert.Null(untitled.Cover!.Value.ArtworkId);
+
+        // The year goes after the title, which alone is bold; the artist line has none.
+        var frengers = tab.List.Rows.Single(r => r.Data is Clims.Lms.OnlineItem { Id: "2.0.2" });
+        Assert.Equal(("Frengers  2003", "Mew"), (frengers.Text, frengers.Caption));
+        Assert.Equal((0, "Frengers".Length), frengers.Bold);
+    }
+
+    [Fact]
     public void Enter_plays_something_playable_and_a_and_n_queue_it()
     {
         var (tab, api, notices) = Create();

@@ -146,6 +146,7 @@ public sealed class MainWindow : Window
         _info.Feed = new SpectrumFeed(player, _waves) { Live = _live, BeatPulse = beatPulse };
         _info.ShowVisualizer = settings?.Current.Ui.Visualizer.FullScreen ?? false;
         _info.GrayscaleOnPause = settings?.Current.Ui.Covers.FullScreenGrayOnPause ?? false;
+        _info.ShowNextTrack = settings?.Current.Ui.NextTrackNotice ?? true;
         SyncVisualizer();
         _info.VisualizerClicked += () =>
         {
@@ -179,6 +180,12 @@ public sealed class MainWindow : Window
             };
             _settings.CloseRequested += ToggleSettings;
             _settings.PickColor = (name, colour) => ColorDialog.Show(_app, name, colour);
+            _settings.DialogClosed += () =>
+            {
+                _tabTitle = ""; // the dialog put its own title on the terminal
+                UpdateTabTitle();
+            };
+            _settings.AskText = (name, text, hint, accept) => TextDialog.Show(_app, name, text, hint, accept);
         }
 
         // The album view covers the whole screen.
@@ -218,9 +225,7 @@ public sealed class MainWindow : Window
         _library.Albums.ContextRequested += OnAlbumContext;
         _recent.Albums.ContextRequested += OnAlbumContext;
         _library.GroupContextRequested += OnGroupContext;
-        _search.List.ContextRequested += (item, at) => OpenMenu(
-            [new MenuEntry("Play", _search.List.ActivateSelected), new MenuEntry("Enqueue", () => _search.List.RequestQueue(QueueAction.Add))],
-            at);
+        _search.List.ContextRequested += OnSearchContext;
         _footer.SourceName = _info.SourceName = SourceOf;
         _info.Player = player;
         _footer.CoverClicked += OpenInfo;
@@ -262,7 +267,7 @@ public sealed class MainWindow : Window
         _random.Albums.VisibleAlbumsChanged += _refresher.SetVisible;
         foreach (var albums in new[] { _library.Albums, _recent.Albums, _random.Albums })
         {
-            albums.ArtistClicked += album => ShowInLibrary(album, scrollToAlbum: false);
+            albums.ArtistClicked += (album, artist) => ShowInLibrary(album, scrollToAlbum: false, artist);
             albums.GenreClicked += genre =>
             {
                 _tabs.Selected = 1;
@@ -279,7 +284,10 @@ public sealed class MainWindow : Window
             };
         }
 
-        _footer.ArtistClicked += album => ShowInLibrary(album, scrollToAlbum: false);
+        _footer.ArtistClicked += (album, artist) => ShowInLibrary(album, scrollToAlbum: false, artist);
+        _footer.ArtistsOf = now => _catalog.Current is not { } library ? []
+            : library.ArtistsOf(now.Track) is { Count: > 0 } ofTrack ? ofTrack
+            : library.ArtistsOf(now.Album);
         _footer.AlbumClicked += album => ShowInLibrary(album, scrollToAlbum: true);
         _search.ArtistChosen += artist =>
         {
@@ -410,11 +418,17 @@ public sealed class MainWindow : Window
         _app.RequestStop();
     }
 
-    private void ShowInLibrary(CatalogAlbum album, bool scrollToAlbum)
+    private void ShowInLibrary(CatalogAlbum album, bool scrollToAlbum, int? artist = null)
     {
-        if (album.ArtistId is not { } artistId)
+        if ((artist ?? album.ArtistId) is not { } artistId)
         {
             Notice("This album has no album artist to open.");
+            return;
+        }
+
+        if (artist is not null && _catalog.Current is { } index && index.AlbumCountOf(artistId) == 0)
+        {
+            Notice($"{index.ArtistName(artistId) ?? "This artist"} has no album of its own: it only appears on tracks.");
             return;
         }
 
@@ -507,6 +521,16 @@ public sealed class MainWindow : Window
         {
             SixelCovers.Release(_search.List);
             CoverArt.Source.Want(_search.List, Array.Empty<CoverKey>());
+        }
+
+        if (index == 5)
+        {
+            _online.List.ResetCovers();
+        }
+        else
+        {
+            SixelCovers.Release(_online.List);
+            CoverArt.Source.Want(_online.List, Array.Empty<CoverKey>());
         }
 
         SetNeedsDraw();
@@ -679,9 +703,12 @@ public sealed class MainWindow : Window
 
     private void OnPrompt(SyncPrompt prompt)
     {
-        var text = prompt.Reason == SyncPromptReason.FirstBuild
-            ? $"Library not synced yet ({prompt.Detail}). Sync now?"
-            : $"Server library changed ({prompt.Detail}). Resync now?";
+        var text = prompt.Reason switch
+        {
+            SyncPromptReason.FirstBuild => $"Library not synced yet ({prompt.Detail}). Sync now?",
+            SyncPromptReason.IndexOutdated => $"The saved library lacks details this version reads ({prompt.Detail}). Resync now?",
+            _ => $"Server library changed ({prompt.Detail}). Resync now?",
+        };
         _messages.ShowPrompt(text, new PromptChoice('Y', "Sync now", StartSync), new PromptChoice('L', "Later", _catalog.DeferSync));
     }
 
@@ -776,6 +803,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         _footer.SetNeedsDraw();
     }
 
@@ -791,6 +819,7 @@ public sealed class MainWindow : Window
             _random.Albums.SetNeedsDraw();
             _played.SetNeedsDraw();
             _search.List.SetNeedsDraw();
+            _online.List.SetNeedsDraw();
         }
 
         RedrawCoversAfterResize(now);
@@ -805,6 +834,7 @@ public sealed class MainWindow : Window
             _random.Albums.SetNeedsDraw();
             _played.SetNeedsDraw();
             _search.List.SetNeedsDraw();
+            _online.List.SetNeedsDraw();
             }
         }
 
@@ -847,8 +877,14 @@ public sealed class MainWindow : Window
 
     private void OnGlobalKey(object? sender, Key key)
     {
-        // The colour picker dialog is modal and takes its own keys.
-        if (_settings?.PickerOpen == true)
+        // Already used up, such as a keypad key that was sent again as its main key.
+        if (key.Handled)
+        {
+            return;
+        }
+
+        // The dialogs of the settings page (colour picker, input box) are modal and take their own keys.
+        if (_settings?.DialogOpen == true)
         {
             return;
         }
@@ -876,8 +912,17 @@ public sealed class MainWindow : Window
             return;
         }
 
-        // Ctrl+F opens the full-screen album view (as a click on the cover in the footer does).
-        if (key == Key.F.WithCtrl && !_infoVisible && !_menuVisible)
+        // The MilkDrop visualizer, a program of its own, from everywhere too.
+        if (key == Key.V.WithAlt)
+        {
+            OpenMilk();
+            key.Handled = true;
+            return;
+        }
+
+        // Ctrl+Enter or F12 opens the full-screen album view (as a click on the cover in the footer does). Not Ctrl+F: that opens the filter
+        // of the Library and Genres tabs. F12 is for terminals that send Ctrl+Enter as a plain Enter.
+        if ((key == Key.Enter.WithCtrl || key == Key.F12) && !_infoVisible && !_menuVisible)
         {
             OpenInfo();
             key.Handled = true;
@@ -1195,6 +1240,12 @@ public sealed class MainWindow : Window
                     _played.ResetCovers();
                     _played.SetNeedsDraw();
                 }
+                else if (key == Key.F7 && _played.Visible)
+                {
+                    // Albums of the Played tab: grid or mosaic. For this session only.
+                    CoverArt.PlayedLayout = CoverArt.PlayedLayout == PlayedLayout.Grid ? PlayedLayout.Mosaic : PlayedLayout.Grid;
+                    _played.LayoutChanged();
+                }
                 else if (key == Key.F7)
                 {
                     // Album layout of the Library and Recently added tabs: list or grid. For this session only.
@@ -1240,6 +1291,25 @@ public sealed class MainWindow : Window
         key.Handled = true;
     }
 
+    private void OpenMilk()
+    {
+        if (MilkLauncher.Open(_userSettings?.Current.Ui.Visualizer ?? new VisualizerSettings(), text => _app.Invoke(() => MilkNotice(text))) is { } message)
+        {
+            MilkNotice(message);
+        }
+        else if (_messages.Choices.Count == 0)
+        {
+            _messages.ClearMessage(); // such as what was missing at the last try
+        }
+    }
+
+    /// <summary>The full-screen view covers the message line: it closes, so the message is seen.</summary>
+    private void MilkNotice(string text)
+    {
+        CloseInfo();
+        Notice(text);
+    }
+
     private void OpenInfo()
     {
         if (_infoVisible || _helpVisible || _settingsVisible || _infoDialogVisible || _player.Current is not { } now)
@@ -1273,8 +1343,72 @@ public sealed class MainWindow : Window
         var from = Math.Max(0, index);
         IReadOnlyList<CatalogTrack> chosen = index >= 0 ? new[] { tracks[index] } : tracks;
         OpenMenu(
-            WithInfo([new MenuEntry("Play", () => Play(album, tracks, from)), new MenuEntry("Enqueue", () => OnQueueRequested(QueueAction.Add, album, chosen, from))], album),
+            WithInfo([new MenuEntry("Play", () => Play(album, tracks, from)), new MenuEntry("Enqueue", () => OnQueueRequested(QueueAction.Add, album, chosen, from)), .. SimilarEntries(album, chosen, at)], album),
             at);
+    }
+
+    /// <summary>"Play similar…" and "Enqueue similar…": each opens a second menu, where the first was, asking how many tracks.</summary>
+    private IReadOnlyList<MenuEntry> SimilarEntries(CatalogAlbum album, IReadOnlyList<CatalogTrack> seed, System.Drawing.Point at)
+    {
+        MenuEntry Entry(string label, bool replace) => new(label, () => OpenMenu(
+            [.. GenresTab.Sizes.Select(n => new MenuEntry($"{n} tracks", () => AddSimilar(album, seed, n, replace)))],
+            at));
+
+        return [Entry("Play similar…", true), Entry("Enqueue similar…", false)];
+    }
+
+    /// <summary>
+    /// Random tracks like <paramref name="seed"/> (one track, or an album's): they replace the queue and start playing, or
+    /// are appended to it. Replacing does not ask first: the menu said "Play".
+    /// </summary>
+    private void AddSimilar(CatalogAlbum album, IReadOnlyList<CatalogTrack> seed, int count, bool replace)
+    {
+        if (_catalog.Current is not { } catalog || seed.Count == 0)
+        {
+            Notice("The tracks are still loading.");
+            return;
+        }
+
+        if (!SimilarTracks.HasGenre(catalog, seed))
+        {
+            Notice("The selection has no genre, so there is nothing to match.");
+            return;
+        }
+
+        // When appending, what is queued is not picked again; a queue about to be replaced rules nothing out.
+        var queued = replace ? [] : _player.Queue.Select(q => q.Track.Id);
+        var items = SimilarTracks.Pick(catalog, album.Year, seed, count, queued, Random.Shared);
+        if (items.Count == 0)
+        {
+            Notice(replace ? "No similar tracks." : "No similar tracks that are not queued already.");
+            return;
+        }
+
+        _player.PlayTracks(items, replace);
+    }
+
+    /// <summary>The menu of a search result: an album or a track can also be matched with similar tracks.</summary>
+    private void OnSearchContext(ResultItem item, System.Drawing.Point at)
+    {
+        var entries = new List<MenuEntry>
+        {
+            new("Play", _search.List.ActivateSelected),
+            new("Enqueue", () => _search.List.RequestQueue(QueueAction.Add)),
+        };
+        if (_catalog.Current is { } catalog)
+        {
+            if (item.Data is CatalogAlbum album)
+            {
+                entries.AddRange(SimilarEntries(album, catalog.TracksOf(album.Id), at));
+            }
+            else if (item.Data is CatalogTrack track && catalog.Album(track.AlbumId) is { } owner)
+            {
+                // The library's own row of the track, when there is one: a hit from the server may carry less.
+                entries.AddRange(SimilarEntries(owner, [catalog.TracksOf(owner.Id).FirstOrDefault(t => t.Id == track.Id) ?? track], at));
+            }
+        }
+
+        OpenMenu(entries, at);
     }
 
     /// <summary>The entries of an album's menu, with Info after them when the lookups are available.</summary>
@@ -1295,7 +1429,7 @@ public sealed class MainWindow : Window
         ReleaseSixels();
         _shield.Visible = true;
         _infoDialog.Visible = true;
-        _infoDialog.Show(album);
+        _infoDialog.Show(album, _catalog.Current?.ArtistsOf(album).Select(a => a.Name).ToList());
         _infoDialog.SetFocus();
         SetNeedsDraw();
     }
@@ -1321,6 +1455,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         FocusPage();
         SetNeedsDraw();
     }
@@ -1381,6 +1516,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         SetNeedsDraw();
     }
 
@@ -1403,16 +1539,25 @@ public sealed class MainWindow : Window
         SixelCovers.Release(_recent.Albums);
         SixelCovers.Release(_random.Albums);
         SixelCovers.Release(_played);
+        SixelCovers.Release(_online.List);
         SixelCovers.Release(_footer);
         _library.Albums.ResetCovers();
         _recent.Albums.ResetCovers();
         _random.Albums.ResetCovers();
         _played.ResetCovers();
         _search.List.ResetCovers();
+        _online.List.ResetCovers();
         _footer.ResetCovers();
     }
 
-    private void PushQueue() => _info.SetQueue(_player.Queue.Select(e => e.Track.Duration).ToList(), _player.QueueIndex);
+    private void PushQueue()
+    {
+        var queue = _player.Queue;
+        var index = _player.QueueIndex;
+        var next = index >= 0 && index + 1 < queue.Count ? queue[index + 1].Track : null;
+        var name = next is null ? null : next.Number > 0 ? $"{next.Number}. {next.Title}" : next.Title;
+        _info.SetQueue(queue.Select(e => e.Track.Duration).ToList(), index, name);
+    }
 
     private void PushLyrics()
     {
@@ -1441,6 +1586,7 @@ public sealed class MainWindow : Window
         _random.Albums.SetNeedsDraw();
         _played.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
         SetNeedsDraw();
     }
 
@@ -1475,10 +1621,12 @@ public sealed class MainWindow : Window
         SixelCovers.Release(_recent.Albums);
         SixelCovers.Release(_random.Albums);
         SixelCovers.Release(_played);
+        SixelCovers.Release(_online.List);
         CoverArt.Source.Want(_random.Albums, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_played, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_library.Albums, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_search.List, Array.Empty<CoverKey>());
+        CoverArt.Source.Want(_online.List, Array.Empty<CoverKey>());
         CoverArt.Source.Want(_recent.Albums, Array.Empty<CoverKey>());
         _refresher.SetVisible(Array.Empty<CatalogAlbum>());
     }
@@ -1493,6 +1641,7 @@ public sealed class MainWindow : Window
         _recent.Albums.SetNeedsDraw();
         _random.Albums.SetNeedsDraw();
         _search.List.SetNeedsDraw();
+        _online.List.SetNeedsDraw();
     }
 
     /// <summary>Opens or closes the settings page (F10 or the gear in the header).</summary>
@@ -1533,6 +1682,7 @@ public sealed class MainWindow : Window
     {
         CoverArt.Apply(settings.Ui.Covers);
         CoverArt.ApplyLayout(settings.Ui);
+        CoverArt.PlayedLayout = settings.History.AlbumsView;
         Theme.Apply(settings.Ui.Theme);
         SetScheme(Theme.Dark);
         SetNeedsDraw();
@@ -1546,11 +1696,13 @@ public sealed class MainWindow : Window
 
         _info.ShowVisualizer = settings.Ui.Visualizer.FullScreen;
         _info.GrayscaleOnPause = settings.Ui.Covers.FullScreenGrayOnPause;
+        _info.ShowNextTrack = settings.Ui.NextTrackNotice;
         SyncVisualizer();
         _footer.ShowVersion = settings.Ui.ShowVersion;
         _library.Albums.LayoutChanged();
         _recent.Albums.LayoutChanged();
         _random.Albums.LayoutChanged();
+        _played.LayoutChanged();
         RefreshPlayed();
         // The cover (and a sixel waveform) are the same images in new cells: take them off the screen so they are sent again.
         SixelCovers.Release(_footer);

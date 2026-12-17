@@ -54,6 +54,9 @@ public abstract class PaintView : View
     /// <summary>Rows at the top that scrolling content must not draw into (a pinned heading): covers stay below them.</summary>
     protected virtual int ClipTop => 0;
 
+    /// <summary>Rows at the bottom that covers must stay out of (a pinned status line).</summary>
+    protected virtual int ClipBottom => 0;
+
     /// <summary>Cells holding a sixel that has not moved (a view that is not <see cref="StableSixels"/>): the per-frame clear skips them.</summary>
     protected virtual System.Drawing.Rectangle? StillCells => null;
 
@@ -503,7 +506,7 @@ public abstract class PaintView : View
         for (var r = 0; r < rows; r++)
         {
             var cy = y + r;
-            if (cy < ClipTop || cy >= H)
+            if (cy < ClipTop || cy >= H - ClipBottom)
             {
                 continue;
             }
@@ -541,7 +544,7 @@ public abstract class PaintView : View
     /// </summary>
     protected bool DrawSixel(CoverImage image, int x, int y, int cols, int rows, CoverMode style = CoverMode.Sixel)
     {
-        var inside = x >= 0 && y >= ClipTop && x + cols <= W && y + rows <= H;
+        var inside = x >= 0 && y >= ClipTop && x + cols <= W && y + rows <= H - ClipBottom;
         if (!inside || !SixelCovers.Available || (Dimmed && Dimmable) || (Dimmable && InHole(ViewportToScreen(new System.Drawing.Point(x, y)), cols, rows)))
         {
             return false;
@@ -657,6 +660,34 @@ public abstract class PaintView : View
         Move(x0, y);
         AddStr(new string(' ', x1 - x0));
     }
+
+    /// <summary>
+    /// A key legend: "key label" parts with a separator between them, in the colours every legend shares, cut off after
+    /// <paramref name="width"/> cells. A part may lack its key (a remark). Returns the column after it.
+    /// </summary>
+    protected int PutLegend(int x, int y, int width, IReadOnlyList<(string Key, string Label)> items, Color back, string separator = " · ")
+    {
+        var end = x + width;
+        var key = Theme.LegendKey(back);
+        var label = Theme.LegendLabel(back);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var (name, does) = items[i];
+            if (i > 0)
+            {
+                x = Put(x, y, Clip(separator, end - x), label);
+            }
+
+            x = Put(x, y, Clip(name, end - x), key);
+            x = Put(x, y, Clip(name.Length > 0 ? " " + does : does, end - x), label);
+        }
+
+        return x;
+    }
+
+    /// <summary>Cells <see cref="PutLegend"/> takes for the parts when nothing is cut off.</summary>
+    protected static int LegendWidth(IReadOnlyList<(string Key, string Label)> items, string separator = " · ") =>
+        items.Sum(i => i.Key.Length + (i.Key.Length > 0 ? 1 : 0) + i.Label.Length) + separator.Length * Math.Max(0, items.Count - 1);
 
     protected static string Clip(string s, int width) =>
         width <= 0 ? "" : s.Length <= width ? s : width == 1 ? "…" : DropSplitSurrogates(s[..(width - 1)]) + "…";

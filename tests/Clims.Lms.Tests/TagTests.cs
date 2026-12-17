@@ -25,7 +25,7 @@ public class TagTests
     {
         var letters = TrackTags.All.ToTagArgument()["tags:".Length..];
         Assert.Equal(letters.Length, letters.Distinct().Count());
-        Assert.Equal(21, letters.Length);
+        Assert.Equal(22, letters.Length);
     }
 
     [Fact]
@@ -34,6 +34,7 @@ public class TagTests
         // Artwork is 'j' on albums but 'J' on tracks; artist id is 'S' on albums but 's' on tracks.
         Assert.Equal("tags:jS", (AlbumTags.ArtworkTrackId | AlbumTags.ArtistId).ToTagArgument());
         Assert.Equal("tags:Js", (TrackTags.ArtworkTrackId | TrackTags.ArtistId).ToTagArgument());
+        Assert.Equal("tags:SS", AlbumTags.ArtistIds.ToTagArgument()); // every album artist, a two-letter tag
     }
 
     [Fact]

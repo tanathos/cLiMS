@@ -572,12 +572,12 @@ public sealed class GenresTab : View
         var rows = new List<Row>(matching.Count);
         foreach (var t in matching
                      .Select(t => (Track: t, Album: _catalog.Album(t.AlbumId)))
-                     .OrderBy(x => x.Track.Artist ?? x.Album?.ArtistName ?? "", StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(x => x.Track.DisplayArtist ?? x.Album?.DisplayArtist ?? "", StringComparer.OrdinalIgnoreCase)
                      .ThenBy(x => x.Album?.Title ?? "", StringComparer.OrdinalIgnoreCase)
                      .ThenBy(x => x.Track.Disc)
                      .ThenBy(x => x.Track.Number))
         {
-            var who = !string.IsNullOrWhiteSpace(t.Track.Artist) ? t.Track.Artist! : t.Album?.ArtistName ?? "";
+            var who = !string.IsNullOrWhiteSpace(t.Track.Artist) ? t.Track.DisplayArtist! : t.Album?.DisplayArtist ?? "";
             var prefix = $"{who} · {t.Album?.Title} · ";
             var genres = _explorer.GenreCount(t.Track.Id);
             rows.Add(new Row(prefix + t.Track.Title, genres == 1 ? "1 genre" : $"{genres} genres", Data: t.Track, Bold: (prefix.Length, t.Track.Title.Length)));

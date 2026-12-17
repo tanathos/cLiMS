@@ -9,19 +9,20 @@ Browse a large library, search it as you type, see real cover art in the termina
 > **Status:** usable and developed against one real server (LMS 9.1.1 on a Raspberry Pi, about 20 000 tracks). Windows Terminal is the reference terminal. Planning notes and the development log are in [`docs/`](docs), starting with [`docs/sprint.md`](docs/sprint.md).
 
 ## Features
-- **Library** by Album Artist, Genre or Year, with albums, genres in italic, track lists and covers. The left column is resizable, sortable and filterable.
+- **Library** by Album Artist, Composer, Genre or Year (albums and tracks with several artists name them all; each name is its own link, and a shared album is listed under each of its artists), with albums, genres in italic, track lists and covers. The left column is resizable, sortable and filterable.
 - **Recently added:** a fourth tab with the albums the server added last, in the Library's layout (covers, track lists), newest first.
-- **Online:** a sixth tab with the radios and apps the server has installed (Spotty, SpotOn, TIDAL, radio directories, anything under the server's Radio and Apps menus). Browse them level by level, search them, and play or queue what you find on your player. The server does the work, so logins and accounts are set up in the server's own plugin settings.
+- **Online:** a sixth tab with the radios and apps the server has installed (Spotty, SpotOn, TIDAL, radio directories, anything under the server's Radio and Apps menus). Browse them level by level, search them, and play or queue what you find on your player. Lists of albums, tracks, playlists, artists or stations show a small cover on each line, with the artist (or what the plugin puts on its second line) above the title; the covers come through the server, scaled, and are kept in memory only. The server does the work, so logins and accounts are set up in the server's own plugin settings.
 - **Genres explorer:** a fifth tab. Pick a genre and the next column lists the genres that share at least one track with it; pick again to narrow further (Rock, then Heavy Metal, then Thrash Metal). The artists of the tracks tagged with the whole chain are listed underneath, and a random queue of 25, 50 or 100 of those tracks can replace or join the queue. Needs a resync once: a track can carry several genres, which the sync now reads from the server genre by genre.
 - **Instant search** on every keystroke over a local index (about 2 ms on 20 000 tracks). The server's own search fills in while the index is incomplete.
 - **Info** in the album menu (right click on a cover): a dialog of three quarters of the window with a picture of the artist, what MusicBrainz knows about the artist (type, origin, years, genres, members, links) and about the album (type, date, label, catalogue number, track count, rating). It looks things up only when opened, and keeps the answers in `info.db` for 30 days. The biography of the artist and a description of the album are the introductions of their English Wikipedia articles (CC BY-SA, credited in the dialog; found through the Wikidata links of MusicBrainz, else by a strict search). `r` looks everything up again, Tab and Enter (or a click) open a link in the default browser. The sources are providers (`Clims.Info`): MusicBrainz and Wikipedia.
-- **Played:** a seventh tab (`7`) from a play log of its own: the tracks of the last days, and the albums listened to (half of them or more) in the last week and the last month, with how many times, and a ranking of the most played genres with the genres played along with each. The albums are a grid of covers with title, artist and listen count; `Tab` switches the list, a double click or `Enter` opens an album in the Library, a right click offers Play / Enqueue.
+- **Played:** a seventh tab (`7`) from a play log of its own: the tracks of the last days, and the albums listened to (half of them or more) in the last week and the last month, with how many times, and a ranking of the most played genres with the genres played along with each. The albums are a grid of covers with title, artist and listen count; `Tab` switches the list, a double click or `Enter` opens an album in the Library, a right click offers Play / Enqueue. `F7` turns the albums into a mosaic of covers only, where an album listened to twice, or three times and more, gets a larger cover.
 - **Grid layout** (`F7`) for the Library and Recently added tabs: a wall of covers, where a click opens the album's tracklist in a panel under its row, on a pixellated or tinted version of the cover. In the panel the artist and the year are links to the Library (the artist, and the year), and the ▶ next to the title plays the album; all three light up under the pointer.
 - **Real covers** as Sixel images (with half-block, quadrant and braille fallbacks for other terminals), or in other styles: sextant, octant, Game Boy and C64 palettes, chunky pixel art.
 - **Playback** on your LMS player: play/pause, seek, volume, next/previous, status kept in step through server events.
 - **Queue** you can reorder, trim and clear, plus **named saved queues** kept on your PC.
 - **Waveform** of the current track, decoded from the real file (FLAC, MP3, Ogg, WAV). Click it to change its look: block characters, braille, or a Sixel image. The style at start-up is `UI.Waveform.Style` in `settings.json` (`Blocks`, `Braille`, `Sixel`).
 - **Live spectrum** of what the player is outputting right now, in place of the waveform (radio streams too), in six styles (Bars, Slim, Mirror, Braille, Heat and Chromagram). It needs a small helper, [vismux](https://github.com/PaulWebster/vismux), next to Squeezelite on the player: see [Live spectrum (vismux)](#live-spectrum-vismux). `F8` switches between waveform and spectrum, `F9` (or a click on it) changes the style. Without vismux, `F8` still shows a spectrum computed from the file, following the playhead.
+- **MilkDrop visualizer:** `clims-milk`, a companion program, draws MilkDrop presets in a window to the music the player is outputting, with about 9,800 presets to download, search and save as favorites. It is powered by [projectM](https://github.com/projectM-visualizer/projectm): see [MilkDrop visualizer](#milkdrop-visualizer-clims-milk).
 - **Beat flash:** with the live feed, the spectrum bars rest a little dimmer and flash to the full accent colour on the drum hits, the snare above all (off by default; Settings → UI → Visualizer → *Beat flash*).
 - **Visualizer in full screen:** an option adds the same waveform or spectrum to the full-screen album view, above the progress bars and under the lyrics.
 - **Grey cover on pause:** an option turns the cover of the full-screen view to shades of grey while the player is paused.
@@ -31,9 +32,17 @@ Browse a large library, search it as you type, see real cover art in the termina
 - Read-only toward your library: nothing is synced, and no player state changes, without you asking.
 
 ## Screenshots
-The Library, with covers, genres in italic, a resizable and filterable left column whose heading stays pinned while the albums scroll, and the player footer (cover, waveform, controls). The waveform here is the Sixel style; click it to change the look (blocks, braille, Sixel). The search box shows a hint until you focus it, and the terminal title follows the player (`cLiMS ▶ - Track name`):
+The Library, with covers, genres in italic, a resizable and filterable left column whose heading stays pinned while the albums scroll, and the player footer (cover, live spectrum or waveform, controls). An album by several artists names them all, and is listed under each of them. The search box shows a hint until you focus it, and the terminal title follows the player (`cLiMS ▶ - Track name`):
 
 ![Library](screenshots/library.png)
+
+`F6` changes the left column: Album Artist, Composer, Genre or Year. Here the composers, when the files name them:
+
+![Library by composer](screenshots/library-composer.png)
+
+A right click on a cover or a track opens its menu. *Play similar…* and *Enqueue similar…* pick 25, 50 or 100 random tracks of the same genres, the closer in year the better:
+
+![Album menu with Play similar](screenshots/play-similar.png)
 
 The same tab as a grid of covers (`F7`): a wall of covers with title and artist, and a click or `Enter` on one opens its tracklist in a panel under its row:
 
@@ -61,6 +70,14 @@ The same tab for the albums listened to in the last week (and month), a grid of 
 
 ![Played albums](screenshots/played-albums.png)
 
+`F7` turns that grid into a mosaic of covers only: the more an album was listened to, the larger its cover. The line at the bottom names the selected one:
+
+![Mosaic of the played albums](screenshots/played-mosaic.png)
+
+The Online tab, with the radios and apps of the server. Stations, albums, tracks and playlists show a small cover, and stations what they are playing:
+
+![Online stations](screenshots/online.png)
+
 The most played genres, ranked by plays from the play log. Enter (or a click on the arrow) opens a genre to show the genres played along with it, and how many of its plays carried both:
 
 ![Most played genres](screenshots/played-genres.png)
@@ -75,9 +92,13 @@ Info, from the right-click menu of an album: the artist's photo, biography (Wiki
 
 ![Album info](screenshots/info-album.png)
 
-Click the cover in the player (or press `Ctrl+F`) to see the playing album full screen: the cover on the left; on the right the artist, album and year, the track, genre, length and format, the lyrics, and at the bottom a progress bar for the track and, when the queue has more than one track, one for the whole queue. The queue bar is cut into one stretch per track, as long as the track, with a gap between them; with too many tracks for gaps, the stretches touch and alternate between shades of the accent colour.
+Click the cover in the player (or press `Ctrl+Enter` or `F12`) to see the playing album full screen: the cover on the left; on the right the artist, album and year, the track, its composers when the files name them (read by the sync: for an index made before, the app offers a resync), genre, length and format, the lyrics, and at the bottom a progress bar for the track and, when the queue has more than one track, one for the whole queue. The queue bar is cut into one stretch per track, as long as the track, with a gap between them; with too many tracks for gaps, the stretches touch and alternate between shades of the accent colour.
 
 ![Full-screen cover](screenshots/cover.png)
+
+In the last 15 seconds of a track, the next one fades in after its name:
+
+![Next track in the full-screen view](screenshots/cover-next.png)
 
 Above the progress bars, under the lyrics, the full-screen view can show the waveform or the live spectrum (Settings → UI → Visualizer → *Visualizer in full screen*; here the Slim style). With *Full-screen grey on pause* on (Settings → UI → Covers), the cover turns grey while the player is paused (the footer and the lists keep their colours) and the spectrum follows the playhead instead of the live feed:
 
@@ -127,6 +148,10 @@ The UI tab of the settings page: the settings are grouped under *Views*, *Covers
 
 ![UI settings](screenshots/settings-ui.png)
 
+Names, addresses, paths and colours are typed in an input box:
+
+![Input box of the settings](screenshots/settings-input.png)
+
 The built-in key reference (`?`):
 
 ![Help](screenshots/help.png)
@@ -134,6 +159,25 @@ The built-in key reference (`?`):
 In a small window the layout adapts instead of cutting things off: the tabs show only their numbers, the player buttons only their icons (the volume bar stays), the search box in the header narrows, and the key legend at the bottom drops its descriptions:
 
 ![Small window](screenshots/small-window.png)
+
+### MilkDrop visualizer
+`clims-milk`, the companion program (`Alt+V` opens it), draws MilkDrop presets with [projectM](https://github.com/projectM-visualizer/projectm), driven by what the player is outputting. Cards name the track and the preset when they change:
+
+![MilkDrop visualizer with the track and preset cards](screenshots/milk.png)
+
+A few of the 9,800 presets it can download:
+
+![Four MilkDrop presets](screenshots/milk-presets.png)
+
+`L` searches all the presets while the picture goes on behind the list (`S` saves the playing one as a favorite, `K` lists the favorites):
+
+![Preset list](screenshots/milk-list.png)
+
+`M` makes it a small frameless window that stays above the others and docks in a corner, here over cLiMS:
+
+![Mini window over cLiMS](screenshots/milk-mini.png)
+
+All its keys and options are in [MilkDrop visualizer (clims-milk)](#milkdrop-visualizer-clims-milk).
 
 ## Requirements
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) to build from source, or a published build: the default download needs no .NET, the `-framework-dependent` one needs the [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -184,7 +228,7 @@ Files, all in `%LOCALAPPDATA%\cLiMS` (or the folder named by the `CLIMS_DATA` en
 
 ## Settings
 
-Press **`F10`** (or **`Alt+S`**, or click the **☰** at the top right) for the settings page. It has a tab for each group: **Servers** (the servers you have connected to: `Enter` connects to one now, `u` makes it the one that opens at start, `e` renames it, `d` removes it after asking, `+ Add a server…` opens the connect screen; the server in use cannot be removed), **UI** (in three groups under headings: *Views*, the album layout and its grid panel and the version number; *Covers*, the cover style for the library lists, the footer and the full-screen cover, the library cover size, the grey cover on pause and the style used where Sixel is not possible; *Visualizer*, whether the waveform is shown and its style, the spectrum style, the beat flash, the visualizer in the full-screen view and the address of the live feed), **Lyrics** (of the server that opens at start), **Cache** and **Startup** (the first tab, and whether to connect at once). `Tab` goes to the next tab, `↑` `↓` select, `←` `→` or `Enter` change, `Esc` closes. Every change is saved as soon as it is made; styles and sizes apply at once, and the rows marked **↻** take effect at the next start.
+Press **`F10`** (or **`Alt+S`**, or click the **☰** at the top right) for the settings page. It has a tab for each group: **Servers** (the servers you have connected to: `Enter` connects to one now, `u` makes it the one that opens at start, `e` renames it, `d` removes it after asking, `+ Add a server…` opens the connect screen; the server in use cannot be removed), **UI** (in three groups under headings: *Views*, the album layout and its grid panel and the version number; *Covers*, the cover style for the library lists, the footer and the full-screen cover, the library cover size, the grey cover on pause and the style used where Sixel is not possible; *Visualizer*, whether the waveform is shown and its style, the spectrum style, the beat flash, the visualizer in the full-screen view and the address of the live feed), **Lyrics** (of the server that opens at start), **Cache** and **Startup** (the first tab, and whether to connect at once). `Tab` goes to the next tab, `↑` `↓` select, `←` `→` or `Enter` change (names, addresses, paths and colours are typed in an input box, where `Enter` saves and `Esc` gives up), `Esc` closes. Every change is saved as soon as it is made; styles and sizes apply at once, and the rows marked **↻** take effect at the next start.
 
 The page edits `settings.json` (in the data folder, indented, safe to edit by hand while cLiMS is not running). Every value is optional; this is the layout with the defaults:
 
@@ -213,7 +257,8 @@ The page edits `settings.json` (in the data folder, indented, safe to edit by ha
       "SixelFallback": "Quadrant"
     },
     "Waveform": { "Enabled": true, "Style": "Blocks" },
-    "Visualizer": { "Host": "", "Port": 23483, "Style": "Bars", "FullScreen": false, "BeatPulse": false },
+    "Visualizer": { "Host": "", "Port": 23483, "Style": "Bars", "FullScreen": false, "BeatPulse": false, "MilkWindow": "Normal", "MilkProgram": "" },
+    "NextTrackNotice": true,
     "ShowVersion": true,
     "Theme": { "Name": "Default", "Colors": {}, "Saved": {} }
   }
@@ -223,9 +268,10 @@ The page edits `settings.json` (in the data folder, indented, safe to edit by ha
 - `Servers` is the list behind the switcher; `Startup.Server` is the UUID (or address) of the one that opens at start, `Startup.View` the first tab (`Library`, `Recent`, `Queue`, `Genres`, `Search`) and `AutoConnect: false` shows the connect screen at every start (an address given with `--lms` or `CLIMS_LMS_URL` still connects at once). The lyrics settings belong to each server.
 - **Theme.** `UI.Theme.Name` is `Default`, `Obsidian`, `Midnight`, `Matrix`, `Nord`, `High contrast`, `Light`, `Paper` or `Sunny`; `UI.Theme.Colors` overrides single colours of it, by slot name, as `#RRGGBB`, e.g. `"Colors": { "Accent": "#FF8800", "Bg": "#000000" }`. The slots are `Bg`, `BgHeader`, `BgAlt`, `BgSelected`, `BgSelectedDim`, `Fg`, `FgDim`, `Accent`, `Good`, `Bad`, `Warn`, `HoverBg`, `HoverFg`, `Border`, `Faint`, `Marker` and `Thumb`. Unknown names and bad colours are ignored. The Theme tab of the settings page picks the theme and edits every colour (Enter on a colour, empty text restores the theme's; `p` or a click on the ✎ icon opens a colour picker dialog to fine tune it); changes show at once. *Save theme as…* keeps the theme and your colour changes under a name (`UI.Theme.Saved`: the name → `{ "Base": "Nord", "Colors": { "Accent": "#FF8800" } }`); saved themes are listed after the predefined ones in the picker, so you can try other themes and come back, and *Delete saved theme* removes the one in use.
 - **History.** `History.TrackDays` (default 3) is how far back the Played tab lists tracks; the album lists always cover 7 and 30 days. `History.ListenPercent` (50, 75 or 100; default 50) is how much of an album must be played for it to count as listened to. The log itself is `history-<server uuid>.db` in the data folder: it is never trimmed, and deleting the other `.db` files (caches) does not touch it.
+- **Played albums.** `History.AlbumsView` (History page of the settings, *Albums view*) is `Grid` (default) or `Mosaic` for the week and month lists of the Played tab; `F7` on that tab switches for the session. The mosaic shows covers only, the most listened first, in three sizes (1, 2, 3 or more listens in the period); the bottom line names the album under the pointer, else the selected one. A window too low for the largest size makes it smaller.
 - **Album layout.** `UI.AlbumLayout` is `List` (default) or `Grid` for the Library and Recently added tabs; `F7` switches for the session. The grid shows the covers in rows with title and artist; a click on a cover (or `Enter`) opens a panel under its row with the cover, title and tracklist, and a click on the cover or the ✕ (or `Esc`) closes it. ▶ next to the title plays the album, a double click on a track plays it, right click gives the Play / Enqueue menu. `UI.GridBackground` is `Pixellated` (the cover enlarged and blocky behind the panel, held back so the text stays readable) or `Tint` (one colour of the cover). Both are on the UI page of the settings.
-- Cover `Style` is `Sixel`, `HalfBlock`, `Quadrant`, `Braille`, `Sextant`, `Octant`, `GameBoy`, `C64`, `GameBoyQuadrant`, `C64Quadrant`, `Chunky` or `ChunkyScanlines`; `Size` (library and recently added lists only) is `Small` (16x8 cells), `Medium` (24x12) or `Large` (32x16). `SixelFallback` is the style used on terminals without Sixel, or for a cover that is partly out of view. `F3` and `F4` change them for the session only. Waveform `Style` is `Blocks`, `Braille` or `Sixel`; `Enabled: false` hides the waveform and downloads no waveform files. `UI.ShowVersion: false` hides the faint version number under the volume bar (also a switch on the UI page of the settings).
-- **Visualizer.** `UI.Visualizer.Host` is the address of the player running vismux (empty: no live feed; a restart applies it) and `Port` the port of vismux (23483). `Style` is `Bars`, `Slim`, `Mirror`, `Braille`, `Heat` or `Chromagram` (`F9` changes it for the session). `FullScreen: true` adds the waveform or spectrum to the full-screen album view. `BeatPulse` (default `false`) makes the spectrum bars flash on the drum hits of the live feed. `UI.Covers.FullScreenGrayOnPause: true` draws the full-screen cover in grey while the player is paused.
+- Cover `Style` is `Sixel`, `HalfBlock`, `Quadrant`, `Braille`, `Sextant`, `Octant`, `GameBoy`, `C64`, `GameBoyQuadrant`, `C64Quadrant`, `Chunky` or `ChunkyScanlines`; `Size` (library and recently added lists only) is `Small` (16x8 cells), `Medium` (24x12) or `Large` (32x16). `SixelFallback` is the style used on terminals without Sixel, or for a cover that is partly out of view. `F3` and `F4` change them for the session only. Waveform `Style` is `Blocks`, `Braille` or `Sixel`; `Enabled: false` hides the waveform and downloads no waveform files. `UI.ShowVersion: false` hides the faint version number under the volume bar (also a switch on the UI page of the settings). `UI.NextTrackNotice` (default `true`) shows, in the last 15 seconds of a track, the next one after its name in the full-screen view, fading in; `false` turns it off.
+- **Visualizer.** `UI.Visualizer.Host` is the address of the player running vismux (empty: no live feed; a restart applies it) and `Port` the port of vismux (23483). `Style` is `Bars`, `Slim`, `Mirror`, `Braille`, `Heat` or `Chromagram` (`F9` changes it for the session). `FullScreen: true` adds the waveform or spectrum to the full-screen album view. `BeatPulse` (default `false`) makes the spectrum bars flash on the drum hits of the live feed. `MilkWindow` is how `Alt+V` opens the MilkDrop visualizer: `Normal`, `Mini` or `FullScreen`; `MilkProgram` is the path of `clims-milk` or its folder (empty: it is looked for). `UI.Covers.FullScreenGrayOnPause: true` draws the full-screen cover in grey while the player is paused.
 - **Older files.** A `settings.json` from before version 0.9.2 (flat keys such as `LmsUrl`, `Waveform` and `CoverCache`) is converted at the first launch: the old file is kept as `settings.v1.json` (`settings.v1.1.json` and so on if that name is taken) and the converted settings are saved as `settings.json`. The backup is never touched again.
 - A wrong value, such as a misspelt style name, makes the whole file unreadable: it is then kept as `settings.v1.json` and the defaults are used, so check the names after editing by hand.
 
@@ -238,12 +284,13 @@ Covers are also kept on disk, in `covers-<server uuid>.db` next to the index (a 
   "Covers": {
     "Enabled": true,
     "Normal": { "TtlDays": 30, "MaxEntries": 0 },
+    "Medium": { "TtlDays": 30, "MaxEntries": 200 },
     "Big":    { "TtlDays": 30, "MaxEntries": 50 }
   }
 }
 ```
 
-`Normal` is the 300 px cover in lists and the player (about 27 KB each, roughly 54 MB for 2,000 albums); `Big` is the 900 px full-screen cover (about 144 KB each, so only the newest 50 are kept). A cover older than `TtlDays` is fetched again; `TtlDays` of 0 turns that resolution off; `MaxEntries` of 0 means no limit; `Enabled: false` turns the cache off (covers still load, from the server, into memory). A broken or locked cache file is ignored, never an error.
+`Normal` is the 300 px cover in lists and the player (about 27 KB each, roughly 54 MB for 2,000 albums); `Medium` is the 600 px picture of the large covers in the Played mosaic (only the newest 200 are kept); `Big` is the 900 px full-screen cover (about 144 KB each, so only the newest 50 are kept). A cover older than `TtlDays` is fetched again; `TtlDays` of 0 turns that resolution off; `MaxEntries` of 0 means no limit; `Enabled: false` turns the cache off (covers still load, from the server, into memory). A broken or locked cache file is ignored, never an error.
 
 ### Lyrics
 
@@ -279,6 +326,24 @@ To check the stream without the interface, run `dotnet run --project tools/Clims
 
 What to expect: 32 bands from 40 Hz to 16 kHz, drawn about 30 times a second, scaled to the loudest recent band over a 40 dB range, so dense music looks flatter than sparse music. The samples are what Squeezelite hands to the sound card, so the picture can run ahead of what you hear by the size of the sound card's buffer; this was not measured. The code assumes interleaved stereo samples (the data rate matches that, and the channel order was not tested with a hard-panned track).
 
+### MilkDrop visualizer (clims-milk)
+
+> **Powered by [projectM](https://github.com/projectM-visualizer/projectm).** Everything you see moving in `clims-milk` is drawn by projectM, the open-source reimplementation of MilkDrop. A big thank you to its maintainers and contributors: without their work this visualizer would not exist. If you enjoy it, give [their repository](https://github.com/projectM-visualizer/projectm) a star.
+
+`clims-milk` is a separate program that shows MilkDrop presets in a window, driven by the same live feed: the samples go to [projectM](https://github.com/projectM-visualizer/projectm), the open-source MilkDrop engine (LGPL 2.1), which draws them with OpenGL. It listens to the player set in cLiMS (*Live feed: player address*), so with the steps above done there is nothing more to set. Pictures of it are under [Screenshots](#milkdrop-visualizer).
+
+1. **Get it (Windows).** Download `clims-milk-vX.Y.Z-win-x64.zip` from the [Releases page](https://github.com/tanathos/cLiMS/releases), unpack the whole folder and run `clims-milk.exe`. Nothing else to install: .NET, projectM and its libraries are inside (their licences and sources are in [`THIRD-PARTY.md`](src/Clims.Milk/THIRD-PARTY.md)). At the first start it offers to download the presets, `Enter` accepts: the [Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop) pack (about 9,800) and the [texture pack](https://github.com/projectM-visualizer/presets-milkdrop-texture-pack), 36 MB, about 140 MB on disk, in `milk\` of the data folder (`%LOCALAPPDATA%\cLiMS\milk`). Delete `milk\presets` to be asked again.
+   **From source:** run `src/Clims.Milk/setup.ps1` once (it downloads the same projectM, prebuilt by MSYS2, at pinned versions with checked SHA-256), then `dotnet run --project src/Clims.Milk`. On Linux and macOS there is no download; install libprojectM 4 with the package manager and build from source. That was not tested.
+   **From cLiMS:** `Alt+V` opens it, from anywhere in the app, and brings its window to the front when it is already open (on Linux and macOS it only says so). It looks next to `clims.exe` (the same folder, or a `clims-milk*` folder in it or beside it), then where `clims-milk` last ran from: running it once by hand is enough, wherever it was unpacked. Settings → UI → Visualizer has *MilkDrop window* (normal, mini or full screen) and *MilkDrop program* (its path, for anything else). It stays open when cLiMS quits. It needs a screen, so it does not open over SSH.
+2. **Options:** `--host` and `--port` (another player), `--lms` (another LMS server), `--seconds` (per preset, default 30), `--ordered` (by name instead of shuffled), `--fullscreen`, `--mini` (start as the mini window), `--presets <folder>`, `--version`, `--help`.
+3. **Keys:** `L` opens the preset list, `S` saves the playing preset as a favorite (again: removes it), `K` opens the list of the favorites, `N` or `→` next preset, `P` or `←` previous, `Space` holds the preset (or lets it go), `R` goes back to the carousel (no hold, and the next preset at once, random unless `--ordered`), `M` the mini window, `F` or `F11` full screen, `I` shows the track and preset cards again, `C` saves a screenshot to `milk\shots`, `Esc` quits. The title bar names the preset and says when the player is paused or not reachable.
+4. **Track and preset cards:** when a track starts, a card fades in at the bottom left for 8 seconds: its cover, the artist (in blue), the title in bold and the album with its year (for a radio stream, the station). When the preset changes, its name shows the same way at the bottom right. There is no box: a shade from the corner and a shadow under the text keep them readable over any preset. The track comes from LMS: the server cLiMS opens at start (or `--lms <url>`), with its saved login, asked once a second about the player vismux names when it accepts the subscription, so the card always belongs to the sound on screen. Covers come from the server at 300 px and are kept in memory only.
+5. **Preset list (`L`):** a panel over the dimmed picture with every preset by name (numbers in order: *Mashup (14)* before *Mashup (107)*) and its folder. Type to search: every word must appear in the name or the folder, in any order, so `glow mirror` finds the Glowsticks Mirror presets. `↑` `↓` `PgUp` `PgDn` move, `Enter` or a double click plays the preset and closes the list, a single click plays it and keeps the list open to try others, `Esc` closes it. A preset picked from the list is held (the title says *held*) until `R` or `Space`. The playing preset is shown in blue, and favorites carry a heart; the picture keeps moving behind.
+6. **Favorites (`S`, `K`):** the card at the bottom right confirms each save and removal, and marks a favorite with a heart whenever it comes up. `K` opens the same list with the favorites only: search, keys and hold work as in the full one. They are kept in `milk\favorites.txt`, one path per line, apart from the presets, so a new download of the pack leaves them alone.
+7. **Mini window (`M`):** picture-in-picture: the window shrinks to a fifth of the screen's width, loses its frame, stays above the other windows and goes to the bottom right corner. Drag the picture to move it (it snaps to corners and edges, on any monitor) and turn the wheel over it to resize it, from 240 pixels wide up to half the screen. `M` again brings the window back as it was, and the next `M` finds the mini window where you left it, also after a restart (the place is kept in `milk\mini.txt`). `--mini` starts that way; while there are no presets yet, it starts as the normal window to offer the download. The other keys work in it too, after a click on it; `L`, `K` and `F` go back to the normal window first, because they need the room. On Linux under Wayland, programs may not place their own windows, so docking will not work there.
+
+Measured on a Radeon RX 6750 XT at 1280x720: 60 frames a second, projectM taking 1–3 ms of each. A change of preset compiles its shaders and freezes the picture for 0.1–0.2 s; the sudden "hard cuts" on loud beats are turned off for that reason, so presets change only every `--seconds`, blending over 3 s. A few presets print shader errors and run without that effect; one that does not load at all is skipped.
+
 ## Header status
 `○ Not synced` · `◐ Sync in progress, live search only · artists ✓ albums ✓ tracks 42%` · `● Synced (2 h ago)` · `◔ Server changed, resync pending` · `✕ Offline (using local index)` · `✕ Login required (F2)` · `◇ Demo data (no server)`. Click it, or press `F5`, to resync or cancel a running sync.
 
@@ -292,11 +357,11 @@ Press `?` in the app for the same list.
 | `Tab` | Move focus between panes |
 | letters | Type-ahead in the left list (artist, genre or year) |
 | `F7` | Library and Recently added: switch between the list and the grid of covers. In the grid the arrows move over the covers, `Enter` opens or closes the tracklist panel, `a` / `n` add / play next the whole album; with a panel open the arrows move over its tracks, `Enter` plays one, `Esc` closes it |
-| `F6` | Switch the left list: Album Artist / Genre / Year (or click the ≡ icon in its header); click the ▾/▴ arrow to sort ascending/descending; drag the divider to resize the column (22 characters to half the screen); the ⌕ next to "All ..." (or `Ctrl+F`) turns that row into a filter field, `x` or `Esc` closes it |
+| `F6` | Switch the left list: Album Artist / Composer / Genre / Year (or click the ≡ icon in its header); click the ▾/▴ arrow to sort ascending/descending; drag the divider to resize the column (22 characters to half the screen); the ⌕ next to "All ..." (or `Ctrl+F`) turns that row into a filter field, `x` or `Esc` closes it |
 | `Enter` or double click | Play the selected track, album or search result: replaces the queue and restarts the stream. A double click on the cover of an album in the list layout plays that album from its first track (not gapless). A single click only selects |
-| Right click | On an album cover (whole album), a track, or an artist, genre or year of the Library's left list (all their albums): menu with Play and Enqueue (arrows, `Enter` and `Esc` work in it too) |
+| Right click | On an album cover (whole album), a track, or an artist, genre or year of the Library's left list (all their albums): menu with Play and Enqueue (arrows, `Enter` and `Esc` work in it too). On an album cover, a track or such a search result also *Play similar…* and *Enqueue similar…*: 25, 50 or 100 random tracks of the same genres, the closer in year the better, which replace the queue and start playing (without asking), or are added to its end |
 | `a` / `n` | Add the highlighted track to the end of the queue / play it next (gapless); `A` / `N` do the same for the whole album |
-| Played tab | `Tab` / `Shift+Tab` switch between tracks, albums of the last week and of the last month, and the most played genres (`Enter` / `Space` / click on the arrow: the genres played along; double click or `t`: the plays of the genre, `Esc` closes them); the arrows move; `Enter` or a double click opens an album in the Library (a track: plays it); right click: Play / Enqueue |
+| Played tab | `Tab` / `Shift+Tab` switch between tracks, albums of the last week and of the last month, and the most played genres (`Enter` / `Space` / click on the arrow: the genres played along; double click or `t`: the plays of the genre, `Esc` closes them); the arrows move; `Enter` or a double click opens an album in the Library (a track: plays it); right click: Play / Enqueue / Play similar / Enqueue similar; `F7`: albums as a grid or a mosaic |
 | Recently added tab | The Library's album list (same keys: `Enter` plays, `a` / `n` and `A` / `N` queue) with only the newest 50 albums, newest first |
 | Genres tab | `Up` `Down` pick a genre, `Enter` or `Right` go to the next column of genres that share a track with it, `Left` or `Backspace` back, `Ctrl+F` filter the active column, `Esc` clear; `Alt+R` random queue that replaces the queue (asks first), `Alt+Q` random queue appended, `[` `]` queue size 25 / 50 / 100 |
 | Online tab | `Enter` open a radio, app, folder or search box, or play what is playable (replaces the queue); `o` open something that is also playable, `a` add it, `n` play it next; in a list of tracks (a playlist, Liked Songs…) `A` adds all of them to the queue, `Alt+A` replaces the queue with them and starts playing (click *shuffle* in the footer first for a random order); `Esc` or `Backspace` up one level, `r` ask the server again |
@@ -311,6 +376,7 @@ Press `?` in the app for the same list.
 | `F3` | Cycle the cover style of the lists (of the full-screen cover while it is open): Sixel (default, real pixels), half-block, quadrant, braille, sextant, octant, Game Boy, C64 (octant blocks), Game Boy and C64 (quadrant blocks), chunky, chunky with scanlines. For this session; the defaults are in `UI.Covers` of `settings.json` |
 | `F8` | Footer (and the full-screen view, when it shows it): waveform or spectrum. For this session |
 | `F9` | Next spectrum style: Bars, Slim, Mirror, Braille, Heat, Chromagram (and switches to the spectrum if the waveform was showing). A click on the spectrum does the same |
+| `Alt+V` | Open the [MilkDrop visualizer](#milkdrop-visualizer-clims-milk) (`clims-milk`, a separate download), or bring its window to the front (works everywhere, also while typing) |
 | `F4` | Cycle the list cover size: 24x12 cells (`Medium`, default), 32x16 (`Large`), 16x8 (`Small`). In the full-screen view it cycles the size of that cover: full height, 75%, 50% |
 | `Y` / `L` / `N` / `Enter` / `Esc` | Answer a question shown above the tabs, at the right (`Enter` = first answer, `Esc` = last) |
 | `?` | Key reference |
@@ -346,6 +412,7 @@ dotnet publish src/Clims.Tui -c Release -r win-x64 --no-self-contained -p:Publis
 | `src/Clims.Lms` | UI-free LMS client library: JSON-RPC, typed models, events, server discovery and connection check ([README](src/Clims.Lms/README.md)) |
 | `src/Clims.Catalog` | UI-free local catalogue: in-memory model, SQLite store, sync service and state machine ([README](src/Clims.Catalog/README.md)) |
 | `src/Clims.Visualizer` | UI-free live spectrum: subscribes to the vismux UDP stream of the player and turns the samples into bands |
+| `src/Clims.Milk` | `clims-milk`, the MilkDrop visualizer: projectM through its C API in a Silk.NET (OpenGL) window, fed by `Clims.Visualizer`; `setup.ps1` installs projectM on Windows and adds it to the release |
 | `tools/Clims.VismuxProbe` | Command-line probe: `dotnet run --project tools/Clims.VismuxProbe -- <player-ip>` shows whether the vismux stream arrives |
 | `src/Clims.Waveform` | UI-free waveform peaks of a track: download, decode, cache ([README](src/Clims.Waveform/README.md)) |
 | `src/Clims.Info` | UI-free artist and album information: a provider interface, the MusicBrainz and Wikipedia providers (with Wikidata for pictures), a SQLite cache and the service that ties them together |
@@ -373,15 +440,21 @@ Done so far (details in [`docs/sprint.md`](docs/sprint.md)):
 Deferred: player selector, key binding configuration, remembering several servers at once.
 
 ## Releases
-Versions follow [Semantic Versioning](https://semver.org/) (`0.y.z` until 1.0: minor versions may change behaviour). Each release is a git tag `vX.Y.Z` with a GitHub Release holding single-file builds for `win-x64`, `linux-x64` and `osx-arm64` (zip or tar.gz, plus `SHA256SUMS`), each as a self-contained build and a smaller `-framework-dependent` one that needs the .NET 10 runtime. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md). Download from the [Releases page](https://github.com/tanathos/cLiMS/releases); `Clims.Tui --version` prints the version. The builds are not code-signed, so Windows SmartScreen warns on first run, and only Windows Terminal has been tested.
+Versions follow [Semantic Versioning](https://semver.org/) (`0.y.z` until 1.0: minor versions may change behaviour). Each release is a git tag `vX.Y.Z` with a GitHub Release holding single-file builds for `win-x64`, `linux-x64` and `osx-arm64` (zip or tar.gz, plus `SHA256SUMS`), each as a self-contained build and a smaller `-framework-dependent` one that needs the .NET 10 runtime, and `clims-milk` for `win-x64` as a zip of its own. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md). Download from the [Releases page](https://github.com/tanathos/cLiMS/releases); `Clims.Tui --version` prints the version. The builds are not code-signed, so Windows SmartScreen warns on first run, and only Windows Terminal has been tested.
 
 To cut a release:
 1. Set `<Version>` in [`Directory.Build.props`](Directory.Build.props) (the only place the version lives) and move the "Unreleased" notes in `CHANGELOG.md` under a new `## [X.Y.Z] - date` heading.
 2. Commit, then `git tag -a vX.Y.Z -m "cLiMS X.Y.Z"` and `git push origin vX.Y.Z`.
-3. [`.github/workflows/release.yml`](.github/workflows/release.yml) checks that the tag matches the version, builds and tests, publishes the three builds and creates the Release with the changelog section as its notes. A tag with a dash (`v0.8.0-rc.1`) becomes a pre-release.
+3. [`.github/workflows/release.yml`](.github/workflows/release.yml) checks that the tag matches the version, builds and tests, publishes the three builds and `clims-milk`, and creates the Release with the changelog section as its notes. A tag with a dash (`v0.8.0-rc.1`) becomes a pre-release.
+
+## Thanks
+- **[projectM](https://github.com/projectM-visualizer/projectm)**, the engine behind `clims-milk`: thank you to everyone who has built it and keeps it alive, and for sharing it as a library other programs can use. Thank you also for the [Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop) presets and the [texture pack](https://github.com/projectM-visualizer/presets-milkdrop-texture-pack), which `clims-milk` downloads from their repositories.
+- **Ryan Geiss**, who created the original MilkDrop for Winamp, and the authors of the thousands of presets.
+
+`clims-milk` is an independent program, not made or endorsed by the projectM project.
 
 ## License
-[MIT](LICENSE), copyright (c) 2026 Eros Fratini.
+[MIT](LICENSE), copyright (c) 2026 Eros Fratini. projectM is a separate library under the LGPL 2.1; it and the other software shipped with `clims-milk` are listed in [`THIRD-PARTY.md`](src/Clims.Milk/THIRD-PARTY.md).
 
 ## Coding standards
 - **One type per file.** Every top-level class, record, struct, enum and interface lives in its own file, named after the type (`CoverKey` is in `CoverKey.cs`). This applies to `src` and `tests`: test helpers and fakes get their own files too. Nested types stay inside their parent.

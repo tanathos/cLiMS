@@ -1,6 +1,5 @@
 using Terminal.Gui.App;
 using Terminal.Gui.Drawing;
-using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 
 namespace Clims.Tui.Ui;
@@ -14,8 +13,7 @@ public static class ColorDialog
     /// <param name="initial">The colour to start from.</param>
     public static Color? Show(IApplication app, string name, Color initial)
     {
-        using var dialog = new Dialog { Title = $"Colour: {name}", BorderStyle = LineStyle.Single, ShadowStyle = ShadowStyles.None };
-        dialog.SetScheme(Theme.Dark);
+        using var dialog = DialogParts.Create($"Colour: {name}");
         var picker = new ColorPicker { X = 0, Y = 0 };
         picker.Style.ColorModel = ColorModel.HSL;
         picker.Style.ShowTextFields = true;
@@ -23,25 +21,12 @@ public static class ColorDialog
         picker.ApplyStyleChanges();
         picker.Value = initial;
         dialog.Add(picker);
-        dialog.AddButton(Flat("_Cancel"));
-        dialog.AddButton(Flat("_OK"));
+        dialog.AddButton(DialogParts.Button("_Cancel"));
+        dialog.AddButton(DialogParts.Button("_OK"));
 
         app.Run(dialog);
 
         // Button 1 is OK; Esc leaves no result.
         return dialog.Result == 1 ? picker.SelectedColor : null;
-    }
-
-    /// <summary>A button like the app's own: a plain filled label, no brackets, no shadow.</summary>
-    private static Button Flat(string title)
-    {
-        var button = new Button { Title = title, NoDecorations = true, ShadowStyle = ShadowStyles.None };
-        button.SetScheme(new Scheme(new Attribute(Theme.Fg, Theme.BgAlt))
-        {
-            Focus = Theme.Selected,
-            HotNormal = new Attribute(Theme.Accent, Theme.BgAlt),
-            HotFocus = new Attribute(Theme.Accent, Theme.BgSelected),
-        });
-        return button;
     }
 }

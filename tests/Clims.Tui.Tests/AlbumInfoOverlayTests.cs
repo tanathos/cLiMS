@@ -57,4 +57,15 @@ public class AlbumInfoOverlayTests
         Assert.Empty(formats);
         Assert.False(lossless);
     }
+
+    [Theory]
+    [InlineData(16.0, 0.0)]
+    [InlineData(15.0, 0.1)]
+    [InlineData(14.5, 0.1)]
+    [InlineData(8.0, 0.55)]
+    [InlineData(1.0, 1.0)]
+    [InlineData(0.3, 1.0)]
+    [InlineData(0.0, 0.0)]
+    public void The_next_track_fades_in_over_the_last_fifteen_seconds_one_step_a_second(double remaining, double strength) =>
+        Assert.Equal(strength, AlbumInfoOverlay.NextNoticeStrength(TimeSpan.FromSeconds(remaining)), 3);
 }

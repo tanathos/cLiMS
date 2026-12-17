@@ -14,6 +14,7 @@ namespace Clims.Lms;
 /// <param name="IsCompilation">True for compilations.</param>
 /// <param name="ReleaseType">LMS release type such as ALBUM, SINGLE or EP.</param>
 /// <param name="DiscCount">Number of discs when known.</param>
+/// <param name="ArtistIds">Ids of every album artist, comma separated, when requested with <see cref="AlbumTags.ArtistIds"/>.</param>
 public sealed record Album(
     int Id,
     string Title,
@@ -24,7 +25,8 @@ public sealed record Album(
     string? TextKey,
     bool IsCompilation,
     string? ReleaseType,
-    int? DiscCount)
+    int? DiscCount,
+    string? ArtistIds = null)
 {
     internal static Album From(JsonElement e) =>
         new(
@@ -37,5 +39,6 @@ public sealed record Album(
             e.GetStringOrNull("textkey"),
             e.GetBool("compilation"),
             e.GetStringOrNull("release_type"),
-            e.GetIntOrNull("disccount"));
+            e.GetIntOrNull("disccount"),
+            e.GetStringOrNull("artist_ids"));
 }

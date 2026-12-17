@@ -1,3 +1,4 @@
+using Clims.Lms;
 using System.Net;
 using Clims.Catalog;
 using Clims.Tui;
@@ -49,6 +50,7 @@ var store = new SettingsStore();
 store.Load();
 CoverArt.Apply(store.Current.Ui.Covers);
 CoverArt.ApplyLayout(store.Current.Ui);
+CoverArt.PlayedLayout = store.Current.History.AlbumsView;
 Theme.Apply(store.Current.Ui.Theme);
 var requested = Arg("--lms") ?? Environment.GetEnvironmentVariable("CLIMS_LMS_URL") ?? store.Current.ActiveServer?.Url;
 var demoOnly = args.Contains("--demo");
@@ -84,6 +86,8 @@ while (true)
         app.Mouse.MouseEvent += (_, mouse) => PaintView.PointerAt(mouse.ScreenPosition);
         SixelCovers.ReleaseAll();
         SixelCovers.Driver = app.Driver;
+        // Before any window listens: the numeric keypad then works as the main keys (keypad Enter as Enter).
+        KeypadKeys.Translate(app.Keyboard);
         // A fresh screen: images left by the previous window are not repainted by cell writes that did not change.
         Console.Out.Write("[2J[H");
 

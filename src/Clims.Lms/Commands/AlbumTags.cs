@@ -37,6 +37,9 @@ public enum AlbumTags
     /// <summary>First-letter key for A-Z jumping (<c>s</c>).</summary>
     TextKey = 1 << 9,
 
+    /// <summary>Ids of every album artist (<c>SS</c>); <see cref="ArtistId"/> is only the first.</summary>
+    ArtistIds = 1 << 10,
+
     /// <summary>What an album list needs.</summary>
-    List = Album | Year | ArtworkTrackId | Compilation | ReleaseType | Artist | ArtistId | TextKey | DiscCount,
+    List = Album | Year | ArtworkTrackId | Compilation | ReleaseType | Artist | ArtistId | TextKey | DiscCount | ArtistIds,
 }

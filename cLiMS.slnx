@@ -8,11 +8,13 @@
     <Project Path="src/Clims.Info/Clims.Info.csproj" />
     <Project Path="src/Clims.Lms/Clims.Lms.csproj" />
     <Project Path="src/Clims.Lyrics/Clims.Lyrics.csproj" />
+    <Project Path="src/Clims.Milk/Clims.Milk.csproj" />
     <Project Path="src/Clims.Tui/Clims.Tui.csproj" />
     <Project Path="src/Clims.Visualizer/Clims.Visualizer.csproj" />
     <Project Path="src/Clims.Waveform/Clims.Waveform.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Clims.ChordProbe/Clims.ChordProbe.csproj" />
     <Project Path="tools/Clims.VismuxProbe/Clims.VismuxProbe.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -20,6 +22,7 @@
     <Project Path="tests/Clims.Info.Tests/Clims.Info.Tests.csproj" />
     <Project Path="tests/Clims.Lms.Tests/Clims.Lms.Tests.csproj" />
     <Project Path="tests/Clims.Lyrics.Tests/Clims.Lyrics.Tests.csproj" />
+    <Project Path="tests/Clims.Milk.Tests/Clims.Milk.Tests.csproj" />
     <Project Path="tests/Clims.Tui.Tests/Clims.Tui.Tests.csproj" />
     <Project Path="tests/Clims.Visualizer.Tests/Clims.Visualizer.Tests.csproj" />
     <Project Path="tests/Clims.Waveform.Tests/Clims.Waveform.Tests.csproj" />

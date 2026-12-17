@@ -1,3 +1,5 @@
+using Clims.Lms;
+
 namespace Clims.Tui.Settings;
 
 /// <summary>The "Lyrics.Files" node of a server: lyrics kept in files next to the tracks.</summary>

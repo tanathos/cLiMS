@@ -3,7 +3,7 @@ using Clims.Tui.Ui;
 namespace Clims.Tui.Settings;
 
 /// <summary>
-/// The state and logic of the settings page, without any drawing: which tab and row is selected, a text being typed, and the
+/// The state and logic of the settings page, without any drawing: which tab and row is selected, and the
 /// changes themselves. Every change is saved at once through the <see cref="SettingsStore"/>.
 /// </summary>
 public sealed class SettingsModel
@@ -29,6 +29,9 @@ public sealed class SettingsModel
     /// <summary>The user wants to add a server: the connect screen is wanted.</summary>
     public event Action? AddRequested;
 
+    /// <summary>The user wants to type the text of the selected row (<see cref="EditableText"/>): an input box is wanted, for <see cref="SetText"/>.</summary>
+    public event Action? EditRequested;
+
     /// <summary>The settings as they are now.</summary>
     public UserSettings Snapshot => _store.Current;
 
@@ -43,11 +46,8 @@ public sealed class SettingsModel
 
     public SettingItem? Current => Selected >= 0 && Selected < Items.Count ? Items[Selected] : null;
 
-    /// <summary>True while text is being typed into a row.</summary>
-    public bool Editing { get; private set; }
-
-    /// <summary>The text typed so far.</summary>
-    public string Buffer { get; private set; } = "";
+    /// <summary>The text to start editing the selected row from; null when it has none to edit.</summary>
+    public string? EditableText => Current is { EditText: { } text, Edit: not null } ? text(_store.Current) : null;
 
     /// <summary>True after a change that only takes effect at the next start.</summary>
     public bool RestartNeeded { get; private set; }
@@ -108,7 +108,7 @@ public sealed class SettingsModel
         }
     }
 
-    /// <summary>Enter or Space: flips a toggle, goes to the next choice, starts typing a text, connects to a server, adds one.</summary>
+    /// <summary>Enter or Space: flips a toggle, goes to the next choice, asks for a text, connects to a server, adds one.</summary>
     public void Activate()
     {
         ClearTransient();
@@ -132,62 +132,36 @@ public sealed class SettingsModel
         }
     }
 
-    /// <summary>Starts typing the name of a server, or a text row.</summary>
+    /// <summary>Asks for a new name of a server, or a new text of a text row.</summary>
     public void BeginEdit()
     {
         ClearTransient();
-        if (Current is { EditText: { } text, Edit: not null })
+        if (EditableText is not null)
         {
-            Buffer = text(_store.Current);
-            Editing = true;
+            EditRequested?.Invoke();
         }
     }
 
-    public void Type(string text)
+    /// <summary>Gives the selected row the typed text: null when it was taken, else why it was not.</summary>
+    public string? SetText(string text)
     {
-        if (Editing)
+        if (Current is not { Edit: { } edit } current)
         {
-            Buffer += text;
-        }
-    }
-
-    public void Backspace()
-    {
-        if (Editing && Buffer.Length > 0)
-        {
-            Buffer = Buffer[..^1];
-        }
-    }
-
-    public void CancelEdit()
-    {
-        Editing = false;
-        Buffer = "";
-    }
-
-    /// <summary>Keeps the typed text. An empty text is not accepted (a name is needed).</summary>
-    public void CommitEdit()
-    {
-        if (!Editing || Current is not { Edit: { } edit } current)
-        {
-            return;
+            return null;
         }
 
-        if (string.IsNullOrWhiteSpace(Buffer) && !current.AllowEmpty)
+        if (string.IsNullOrWhiteSpace(text) && !current.AllowEmpty)
         {
-            Message = "A name cannot be empty.";
-            return;
+            return "This cannot be empty.";
         }
 
-        if (current.Validate?.Invoke(Buffer) is { } problem)
+        if (current.Validate?.Invoke(text) is { } problem)
         {
-            Message = problem;
-            return;
+            return problem;
         }
 
-        var text = Buffer;
-        CancelEdit();
-        Apply(s => edit(s, text), restart: false);
+        Apply(s => edit(s, text), current.NeedsRestart && text != EditableText);
+        return null;
     }
 
     /// <summary>True on a colour row: the colour picker can be opened for it.</summary>

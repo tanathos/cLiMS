@@ -10,6 +10,8 @@ public sealed partial class Catalog
     private readonly object _gate = new();
     private readonly List<CatalogGenre> _genres;
     private readonly List<CatalogArtist> _artists;
+    private readonly Dictionary<int, string> _composerNames;
+    private readonly Dictionary<int, string> _artistNames;
     private readonly List<CatalogAlbum> _albums;
     private readonly Dictionary<int, CatalogAlbum> _albumById;
     private readonly Dictionary<int, List<CatalogAlbum>> _albumsByArtist = new();
@@ -22,6 +24,7 @@ public sealed partial class Catalog
     private readonly SearchKeys[] _genreKeys;
     private TrackIndex? _trackIndex;
     private GenreIndex? _genreIndex;
+    private Dictionary<int, List<CatalogAlbum>>? _albumsByComposer;
     private Dictionary<int, List<string>>? _namesOfTrack;
     private int _version;
 
@@ -33,8 +36,11 @@ public sealed partial class Catalog
         IEnumerable<CatalogTrack> tracks,
         CatalogMeta? meta,
         bool tracksLoaded = true,
-        IReadOnlyDictionary<int, int[]>? genreTracks = null)
+        IReadOnlyDictionary<int, int[]>? genreTracks = null,
+        IReadOnlyList<CatalogComposer>? composers = null)
     {
+        Composers = composers ?? Array.Empty<CatalogComposer>();
+        _composerNames = Composers.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Name);
         _genres = genres.ToList();
         _artists = artists.ToList();
         _albums = albums.ToList();
@@ -46,7 +52,8 @@ public sealed partial class Catalog
         foreach (var album in _albums)
         {
             _albumById[album.Id] = album;
-            if (album.ArtistId is { } artistId)
+            // An album is listed under each of its artists.
+            foreach (var artistId in IdsOf(album))
             {
                 if (!_albumsByArtist.TryGetValue(artistId, out var list))
                 {
@@ -79,8 +86,9 @@ public sealed partial class Catalog
             SetTracks(group.Key, group.ToArray());
         }
 
+        _artistNames = _artists.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First().Name);
         _artistKeys = _artists.Select(a => SearchKeys.ForName(a.Name)).ToArray();
-        _albumKeys = _albums.Select(a => SearchKeys.ForAlbum(a.Title, a.ArtistName)).ToArray();
+        _albumKeys = _albums.Select(a => SearchKeys.ForAlbum(a.Title, a.DisplayArtist)).ToArray();
         _genreKeys = _genres.Select(g => SearchKeys.ForName(g.Name)).ToArray();
     }
 
@@ -104,6 +112,63 @@ public sealed partial class Catalog
     /// this comes from asking the server track by genre. Null in an index made before this was stored (a resync fills it).
     /// </summary>
     public IReadOnlyDictionary<int, int[]>? GenreTracks { get; }
+
+    /// <summary>Every composer, in server order. Empty in an index made before they were stored (a resync fills it).</summary>
+    public IReadOnlyList<CatalogComposer> Composers { get; }
+
+    /// <summary>The composers' names of a track, in the server's order; empty when it has none.</summary>
+    /// <param name="track">The track.</param>
+    public IReadOnlyList<string> ComposersOf(CatalogTrack track)
+    {
+        if (track.ComposerIds is not { Length: > 0 } ids)
+        {
+            return Array.Empty<string>();
+        }
+
+        var names = new List<string>();
+        foreach (var id in ParseIds(ids))
+        {
+            if (_composerNames.TryGetValue(id, out var name) && name.Length > 0)
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>The album artists, the first one leading; empty when the album names none.</summary>
+    /// <param name="album">The album.</param>
+    public IReadOnlyList<CatalogArtist> ArtistsOf(CatalogAlbum album) =>
+        ArtistNames.List(album.ArtistIds, album.ArtistId, album.ArtistName, ArtistName);
+
+    /// <summary>The track artists, the first one leading; empty when the track names none.</summary>
+    /// <param name="track">The track.</param>
+    public IReadOnlyList<CatalogArtist> ArtistsOf(CatalogTrack track) =>
+        ArtistNames.List(track.ArtistIds, track.ArtistId, track.Artist, ArtistName);
+
+    /// <summary>The name of an artist id, null when unknown.</summary>
+    /// <param name="id">Artist id.</param>
+    public string? ArtistName(int id) => _artistNames.GetValueOrDefault(id);
+
+    private static IEnumerable<int> IdsOf(CatalogAlbum album)
+    {
+        var ids = new List<int>();
+        if (album.ArtistId is { } first)
+        {
+            ids.Add(first);
+        }
+
+        foreach (var part in (album.ArtistIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, out var id) && !ids.Contains(id))
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
+    }
 
     /// <summary>Increases whenever an album's tracks are replaced, so views can tell something changed.</summary>
     public int Version => Volatile.Read(ref _version);
@@ -151,6 +216,15 @@ public sealed partial class Catalog
     /// <summary>Albums that have at least one track of the genre. Needs tracks; empty before they are loaded.</summary>
     public IReadOnlyList<CatalogAlbum> AlbumsOfGenre(string genre) =>
         Genre().AlbumsByGenre.TryGetValue(genre, out var list) ? list : Array.Empty<CatalogAlbum>();
+
+    /// <summary>Albums with at least one track by the composer, by artist then year. Needs tracks; empty before they are loaded.</summary>
+    /// <param name="composerId">Composer id.</param>
+    public IReadOnlyList<CatalogAlbum> AlbumsOfComposer(int composerId) =>
+        ComposerIndex().TryGetValue(composerId, out var list) ? list : Array.Empty<CatalogAlbum>();
+
+    /// <summary>Number of albums with at least one track by the composer.</summary>
+    /// <param name="composerId">Composer id.</param>
+    public int AlbumCountOfComposer(int composerId) => AlbumsOfComposer(composerId).Count;
 
     /// <summary>Release years that occur, newest first; 0 stands for "unknown".</summary>
     public IReadOnlyList<int> Years => _albums.Select(a => a.Year).Distinct().OrderByDescending(y => y == 0 ? -1 : y).ToList();
@@ -214,6 +288,7 @@ public sealed partial class Catalog
             SetTracks(albumId, next);
             _summaries.Remove(albumId);
             _genreIndex = null;
+            _albumsByComposer = null;
             Interlocked.Increment(ref _version);
             return true;
         }
@@ -241,9 +316,55 @@ public sealed partial class Catalog
         });
         _tracks[albumId] = tracks;
         var albumTitle = _albumById.GetValueOrDefault(albumId)?.Title;
-        _trackKeys[albumId] = tracks.Select(t => SearchKeys.ForTrack(t.Title, t.Artist, albumTitle)).ToArray();
+        _trackKeys[albumId] = tracks.Select(t => SearchKeys.ForTrack(t.Title, t.DisplayArtist, albumTitle)).ToArray();
         _trackIndex = null;
     }
+
+    private Dictionary<int, List<CatalogAlbum>> ComposerIndex()
+    {
+        lock (_gate)
+        {
+            if (_albumsByComposer is { } built)
+            {
+                return built;
+            }
+
+            var map = new Dictionary<int, List<CatalogAlbum>>();
+            foreach (var (albumId, albumTracks) in _tracks)
+            {
+                if (!_albumById.TryGetValue(albumId, out var album))
+                {
+                    continue;
+                }
+
+                foreach (var composerId in albumTracks.SelectMany(t => ParseIds(t.ComposerIds)).Distinct())
+                {
+                    (map.TryGetValue(composerId, out var list) ? list : map[composerId] = new List<CatalogAlbum>()).Add(album);
+                }
+            }
+
+            foreach (var list in map.Values)
+            {
+                list.Sort(CompareByArtistThenYear);
+            }
+
+            return _albumsByComposer = map;
+        }
+    }
+
+    private static IEnumerable<int> ParseIds(string? ids)
+    {
+        foreach (var part in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, out var id))
+            {
+                yield return id;
+            }
+        }
+    }
+
+    private static int CompareByArtistThenYear(CatalogAlbum a, CatalogAlbum b) =>
+        string.Compare(a.ArtistName, b.ArtistName, StringComparison.OrdinalIgnoreCase) is var c and not 0 ? c : CompareByYearThenTitle(a, b);
 
     private GenreIndex Genre()
     {
@@ -325,9 +446,7 @@ public sealed partial class Catalog
 
             foreach (var list in map.Values)
             {
-                list.Sort((a, b) => string.Compare(a.ArtistName, b.ArtistName, StringComparison.OrdinalIgnoreCase) is var c and not 0
-                    ? c
-                    : CompareByYearThenTitle(a, b));
+                list.Sort(CompareByArtistThenYear);
             }
 
             return new GenreIndex { AlbumsByGenre = map };

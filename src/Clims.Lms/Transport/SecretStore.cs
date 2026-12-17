@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Clims.Tui;
+namespace Clims.Lms;
 
 /// <summary>
 /// Keeps the server password out of plain text. On Windows the value is protected with DPAPI (readable only by the same

@@ -15,6 +15,8 @@ public class UserSettingsTests
 
         Assert.True(covers.Enabled);
         Assert.Equal(30, covers.Normal.TtlDays);
+        Assert.Equal(30, covers.Medium.TtlDays);
+        Assert.Equal(200, covers.Medium.MaxEntries);
         Assert.Equal(30, covers.Big.TtlDays);
         Assert.Equal(50, covers.Big.MaxEntries);
     }
@@ -129,5 +131,12 @@ public class UserSettingsTests
         var server = Assert.Single(s.Servers);
         Assert.Equal("http://new/", server.Url);
         Assert.Equal("me", server.Username);
+    }
+
+    [Fact]
+    public void The_next_track_notice_is_on_unless_the_file_turns_it_off()
+    {
+        Assert.True(Read("""{"UI":{"ShowVersion":true}}""").Ui.NextTrackNotice);
+        Assert.False(Read("""{"UI":{"NextTrackNotice":false}}""").Ui.NextTrackNotice);
     }
 }

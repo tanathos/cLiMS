@@ -10,4 +10,7 @@ public enum SyncPromptReason
 
     /// <summary>The server's last scan or counts changed since the index was built.</summary>
     ServerChanged,
+
+    /// <summary>The index was made by a version that read less from the server.</summary>
+    IndexOutdated,
 }

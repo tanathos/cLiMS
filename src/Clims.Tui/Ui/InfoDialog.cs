@@ -41,11 +41,14 @@ public sealed class InfoDialog : PaintView
     private string? _note;
     private CancellationTokenSource? _cancel;
     private CatalogAlbum? _album;
-    private Load _artistState;
+    private const int MaxArtists = 4;
+
+    private IReadOnlyList<string> _names = [];
+    private Load[] _artistStates = [];
+    private ArtistInfo?[] _artists = [];
+    private CoverImage?[] _photos = [];
     private Load _albumState;
-    private ArtistInfo? _artist;
     private AlbumInfo? _albumInfo;
-    private CoverImage? _photo;
     private int _linesWidth = -1;
     private int _scroll;
     private int _textRows = 1;
@@ -66,25 +69,27 @@ public sealed class InfoDialog : PaintView
 
     /// <summary>Starts the lookups for an album and shows what is already known (nothing yet).</summary>
     /// <param name="album">The album.</param>
+    /// <param name="artists">The names of its album artists, each looked up; null or empty: the album's artist.</param>
     /// <param name="refresh">Ask the providers again even for what is stored.</param>
-    public void Show(CatalogAlbum album, bool refresh = false)
+    public void Show(CatalogAlbum album, IReadOnlyList<string>? artists = null, bool refresh = false)
     {
         Cancel();
         _link = -1;
         _note = refresh ? "refreshing…" : null;
         var cancel = _cancel = new CancellationTokenSource();
         _album = album;
-        _artistState = Load.Loading;
+        _names = artists is { Count: > 0 } ? artists.Take(MaxArtists).ToList() : [album.ArtistName];
+        _artistStates = Enumerable.Repeat(Load.Loading, _names.Count).ToArray();
+        _artists = new ArtistInfo?[_names.Count];
         _albumState = Load.Idle;
-        _artist = null;
         _albumInfo = null;
-        _photo?.Dispose();
-        _photo = null;
+        DropPhotos();
+        _photos = new CoverImage?[_names.Count];
         _scroll = 0;
         _linesWidth = -1;
         ResetCovers();
         SetNeedsDraw();
-        _ = LoadAsync(album, refresh, cancel.Token);
+        _ = LoadAsync(album, _names, refresh, cancel.Token);
     }
 
     /// <summary>Stops the lookups still running (the dialog closes).</summary>
@@ -95,41 +100,51 @@ public sealed class InfoDialog : PaintView
         _cancel = null;
     }
 
-    private async Task LoadAsync(CatalogAlbum album, bool refresh, CancellationToken ct)
+    private async Task LoadAsync(CatalogAlbum album, IReadOnlyList<string> names, bool refresh, CancellationToken ct)
     {
         try
         {
-            var query = new InfoQuery(album.ArtistName, album.Title);
-            ArtistInfo? artist = null;
-            var artistState = Load.Missing;
-            try
+            string? firstId = null;
+            for (var i = 0; i < names.Count; i++)
             {
-                artist = await _service.ArtistAsync(query, ct, refresh).ConfigureAwait(false);
-                artistState = artist is null ? Load.Missing : Load.Found;
-            }
-            catch (HttpRequestException)
-            {
-                artistState = Load.Failed;
-            }
+                var at = i;
+                ArtistInfo? artist = null;
+                var state = Load.Missing;
+                try
+                {
+                    artist = await _service.ArtistAsync(new InfoQuery(names[at], album.Title), ct, refresh).ConfigureAwait(false);
+                    state = artist is null ? Load.Missing : Load.Found;
+                }
+                catch (HttpRequestException)
+                {
+                    state = Load.Failed;
+                }
 
-            Post(ct, () =>
-            {
-                _artist = artist;
-                _artistState = artistState;
-                _albumState = Load.Loading;
-                _linesWidth = -1;
-            });
+                if (at == 0)
+                {
+                    firstId = artist?.Id;
+                }
 
-            if (artist is { ImageUrls.Count: > 0 })
-            {
-                _ = LoadPhotoAsync(artist.ImageUrls, refresh, ct);
+                Post(ct, () =>
+                {
+                    _artists[at] = artist;
+                    _artistStates[at] = state;
+                    _albumState = at == names.Count - 1 ? Load.Loading : _albumState;
+                    _linesWidth = -1;
+                });
+
+                if (artist is { ImageUrls.Count: > 0 })
+                {
+                    _ = LoadPhotoAsync(at, artist.ImageUrls, refresh, ct);
+                }
             }
 
             AlbumInfo? info = null;
             var albumState = Load.Missing;
             try
             {
-                info = await _service.AlbumAsync(query with { ArtistId = artist?.Id }, ct, refresh).ConfigureAwait(false);
+                // The album is looked up as the first artist's, which is how it is filed.
+                info = await _service.AlbumAsync(new InfoQuery(album.ArtistName, album.Title) { ArtistId = firstId }, ct, refresh).ConfigureAwait(false);
                 albumState = info is null ? Load.Missing : Load.Found;
             }
             catch (HttpRequestException)
@@ -151,7 +166,17 @@ public sealed class InfoDialog : PaintView
         }
     }
 
-    private async Task LoadPhotoAsync(IReadOnlyList<string> urls, bool refresh, CancellationToken ct)
+    private void DropPhotos()
+    {
+        foreach (var photo in _photos)
+        {
+            photo?.Dispose();
+        }
+
+        _photos = [];
+    }
+
+    private async Task LoadPhotoAsync(int artist, IReadOnlyList<string> urls, bool refresh, CancellationToken ct)
     {
         try
         {
@@ -169,7 +194,7 @@ public sealed class InfoDialog : PaintView
 
                 if (bytes is not null && CoverImage.Decode(bytes, url) is { } image)
                 {
-                    Post(ct, () => _photo = image);
+                    Post(ct, () => _photos[artist] = image);
                     return;
                 }
             }
@@ -264,24 +289,45 @@ public sealed class InfoDialog : PaintView
             });
         }
 
-        var hint = _note ?? (_lines.Count > _textRows ? "Esc close  ·  ↑↓ scroll  ·  Tab/click links  ·  r refresh" : "Esc close  ·  Tab/click links  ·  r refresh");
-        Put(W - 2 - hint.Length - 1, H - 1, " " + hint + " ", new Attribute(Theme.FgDim, Theme.BgAlt));
+        PaintHint();
+    }
+
+    /// <summary>The note of the moment, else the keys, at the right end of the bottom border.</summary>
+    private void PaintHint()
+    {
+        const string separator = "  ·  ";
+        (string Key, string Label)[] keys = _lines.Count > _textRows
+            ? [("Esc", "close"), ("↑↓", "scroll"), ("Tab/click", "links"), ("r", "refresh")]
+            : [("Esc", "close"), ("Tab/click", "links"), ("r", "refresh")];
+        var width = _note?.Length ?? LegendWidth(keys, separator);
+        var blank = Theme.LegendLabel(Theme.BgAlt);
+        var x = Put(W - 2 - width - 1, H - 1, " ", blank);
+        x = _note is { } note
+            ? Put(x, H - 1, note, new Attribute(Theme.FgDim, Theme.BgAlt))
+            : PutLegend(x, H - 1, width, keys, Theme.BgAlt, separator);
+        Put(x, H - 1, " ", blank);
     }
 
     /// <summary>
-    /// The artist's picture at the top of the column (its own proportions) and the album's cover under it when there is room;
-    /// without a picture the cover takes the column.
+    /// The artists' pictures at the top of the column (their own proportions, one under the other) and the album's cover under them
+    /// when there is room; without a picture the cover takes the column.
     /// </summary>
     private void PaintPictures(int x, int y, int cols, int rows)
     {
         var album = _album!;
         var key = new CoverKey(album.ArtworkId, album.Id);
         var used = 0;
-        if (_photo is { } photo)
+        var photos = _photos.OfType<CoverImage>().ToList();
+        foreach (var photo in photos)
         {
-            var (c, r) = Fit(photo.PixelWidth, photo.PixelHeight, cols, Math.Max(3, rows * 2 / 3));
-            DrawImage(photo, x, y, c, r, CoverPlace.FullScreen);
-            used = r + 1;
+            var (c, r) = Fit(photo.PixelWidth, photo.PixelHeight, cols, Math.Max(3, rows * 2 / 3 / photos.Count));
+            if (used + r > rows)
+            {
+                break;
+            }
+
+            DrawImage(photo, x, y + used, c, r, CoverPlace.FullScreen);
+            used += r + 1;
         }
 
         var left = rows - used;
@@ -312,21 +358,25 @@ public sealed class InfoDialog : PaintView
     private void BuildLines(int width)
     {
         _lines.Clear();
-        AddArtist(width);
-        _lines.Add(new Line("", Kind.Blank));
+        for (var i = 0; i < _names.Count; i++)
+        {
+            AddArtist(i, width);
+            _lines.Add(new Line("", Kind.Blank));
+        }
+
         AddAlbum(width);
         _lines.Add(new Line("", Kind.Blank));
-        var sources = string.Join(", ", new[] { _artist?.Provider, _albumInfo?.Provider }
+        var sources = string.Join(", ", _artists.Select(a => a?.Provider).Append(_albumInfo?.Provider)
             .SelectMany(p => (p ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries))
             .Distinct()
             .Select(p => p switch { "musicbrainz" => "MusicBrainz", "wikipedia" => "Wikipedia", _ => p }));
         Add(sources.Length == 0 ? "Sources: none found yet" : "Sources: " + sources, Kind.Dim, width);
     }
 
-    private void AddArtist(int width)
+    private void AddArtist(int index, int width)
     {
-        var name = _album!.ArtistName;
-        switch (_artistState)
+        var name = _names[index];
+        switch (_artistStates[index])
         {
             case Load.Loading:
                 Add(name, Kind.Title, width);
@@ -342,7 +392,7 @@ public sealed class InfoDialog : PaintView
                 return;
         }
 
-        var a = _artist!;
+        var a = _artists[index]!;
         Add(a.Name + (string.IsNullOrEmpty(a.Disambiguation) ? "" : $"  ({a.Disambiguation})"), Kind.Title, width);
         var facts = new List<string>();
         AddIf(facts, a.Kind);
@@ -565,7 +615,7 @@ public sealed class InfoDialog : PaintView
 
         if (key.AsRune.Value is 'r' or 'R' && _album is { } album)
         {
-            Show(album, refresh: true);
+            Show(album, _names, refresh: true);
             return true;
         }
 
